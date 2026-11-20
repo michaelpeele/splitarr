@@ -555,3 +555,44 @@ Source: handoff review plus documented next-step plan.
   `assets/index-DgfBCGrC.js` matched container SHA-256
   `655c5a7c07567329b42875e41dee8e514a47888b8eddbf96d4e5877c3fa619a2`. Docs
   synced. No push.
+
+## Favicon and Apple web-app tag design pass — static mockups (2026-11-20)
+
+- Step 36 (setup and reference review): complete. Started at clean HEAD
+  `50548c0`. Read AGENTS.md, workflow.md, ROADMAP.md, CHECKPOINT.md,
+  PROGRESS.md, README.md before editing. Reviewed Curatarr reference
+  `index.html`, `logo.svg`, `apple-touch-icon.png`, `mockups/index.html`, and
+  `mockups/README.md`. Borrowed the static gallery pattern and approval copy,
+  not the cream/gold styling. No app file changed. No icon applied.
+- Step 37 (six board designs): complete. Created six standalone SVG boards in
+  `frontend/public/mockups/favicon/`: `split-frame.svg`, `film-strip-cut.svg`,
+  `minimal-scissor-s.svg`, `app-tile.svg`, `high-contrast-mark.svg`,
+  `cinema-split.svg`. Each board shows the mark at browser sizes 16 px, 32 px,
+  64 px and as a 180 × 180 px iOS tile. Flat shapes only. Palette stays
+  `#0d0d0d`, `#1a1a1a`, `#e0e0e0`, `#2e7d32`, `#388e3c`.
+- Step 38 (PNG previews): complete. Host has no rsvg-convert, Inkscape,
+  ImageMagick, cairosvg, or PIL. Rendered each SVG with headless Chromium at
+  device scale factor 2 into `screenshots/<id>.png`, 1200 × 760 px. Sampled the
+  PNGs with a small decoder to confirm layout, text, tiles, and marks render
+  without clipping at all sizes.
+- Step 39 (static gallery): complete. Built
+  `frontend/public/mockups/favicon/index.html` with exactly six cards, no
+  reference card. Cards show PNG preview, full-size SVG and PNG links, and an
+  **Approve** checkbox. Toolbar offers **Select all** and **Copy approval
+  list**. Compact 13 px base font, icons, mobile single-column layout, hover
+  `#388e3c`. Public path `/mockups/favicon/`.
+- Step 40 (review README): complete. Added
+  `frontend/public/mockups/favicon/README.md` with the six options, preview and
+  SVG links, palette, planned `frontend/index.html` head tags, and the approval
+  flow. Head tags stay unapplied until user approval.
+- Step 41 (diff review): complete. `git diff --check` clean. Reviewed all 15
+  changed files (579 insertions). Gallery uses compact dark styling, six
+  cards, per-card **Approve** checkboxes, **Select all**, and clipboard copy
+  with fallback. Boards use flat shapes, correct palette, and 16/32/64 px plus
+  180 px previews. No gradients, scripts, or external references. Fixed one
+  wording issue in step 38. No behavioral fix needed.
+- Step 42 (verification and local commit): complete. `make build` passed:
+  `tsc` + `vite build`, 70 modules, no errors. `make test` passed: 89 tests.
+  `make verify-sandbox` passed on ports 8011/8012: guard matrix, session
+  ownership, observer, watchdog scan. Prod on 8010 untouched. Static mockups
+  committed locally only. No push. No promotion; Safety Gate approval pending.
