@@ -112,6 +112,25 @@ Work stays local. No push.
   returned the same new index. Tailscale Funnel is on for
   `https://splitarr.tail0307d.ts.net`. No mutating E2E scan run. Docs synced.
   Local commit only. No push.
+- Step 13 (backend work kickoff): in progress. User chose backend work; UI pass
+  deferred to a later pass. Read `ROADMAP.md`, `TECHNICAL_SPECIFICATION.md`,
+  `DATABASE_ENTITIES.md`, and `USER_FLOWS.md`. Canonical next backend items:
+  TMDB client + metadata storage, episode metadata build after candidate
+  selection, scan/progress jobs, metadata cache, and runtime double-episode
+  flagging. Launched read-only audits of Splitarr backend patterns and reusable
+  Curatarr metadata work. No backend code changed yet.
+  User decisions: scan the media mount with explicit library/path filters borrowed
+  from Curatarr, not an unrestricted full-mount scan; TMDB key comes from env only
+  and may copy Curatarr's key pattern; hidden and candidate state persist as
+  columns on `series`; first backend slice is core metadata + scan with raw JSON
+  TMDB cache, parsed into needed fields so future metadata needs no bulk refetch.
+  Need inspect Curatarr library/path mapping/permission implementation before code.
+- Step 14 (backend analysis only): complete. Curatarr audits finished. Findings
+  and minimal borrow plan recorded in
+  `.project_documents/BACKEND_CORE_METADATA_SCAN_ANALYSIS.md`. User instruction:
+  `Analysis only recorded in markdowns. ask before implementing`. No backend
+  code, schema, API, or dependency changes. Seven product decisions remain open.
+  Stop before implementation until user answers them.
 
 ## Repository layout (as captured)
 
