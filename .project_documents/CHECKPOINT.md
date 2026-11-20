@@ -65,13 +65,23 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
   rechecked. Fresh 60s dual-episode E2E wrote two uid-1000 outputs to
   `/output/e2e-verify-20261120-0348`. Temp `output_folder` setting removed.
 
+## Phase 2 UI-only pass (local, 2026-11-20)
+- Commit `7b89c45` adds the Atomic Design restructure and approved TV-only UI:
+  Library, Show Detail, Episode Review, Settings, Updates, Activity, and Log.
+- Placeholder data only. No TMDB, Plex OAuth backend, Curatarr backend wiring,
+  scan jobs, metadata cache, or Phase 3 learning features.
+- `make build`, `make test` (29 passed), and `make verify-sandbox` passed.
+- Prod `:8010` was not promoted. Post-promotion LAN/tailnet/Funnel checks for
+  this UI remain pending.
+- Temporary mockup viewer on `:8013` was used for mobile review, then taken down.
+  Recipe is in `.project_documents/mockups/README.md`.
+
 ## Next Steps (in order)
-1. Finish docs sync and commit locally. No push until v1 sign-off.
-2. Optional Phase 2: Atomic Design frontend restructure, then TV library UI.
-3. Per-show automation remains deferred to Phase 3.
-4. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
+1. Decide next major step: promote Phase 2 UI to prod behind Safety Gate, or continue Phase 2 backend/TMDB work. Requires user decision.
+2. Per-show automation remains deferred to Phase 3.
+3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.
-5. Rollback (latest): `bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_034527-splitarr-promo/restore.sh`.
+4. Rollback (latest): `bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_034527-splitarr-promo/restore.sh`.
    Older rollback: `bash .../20261114_041158-splitarr-promo/restore.sh`.
 
 ## Known Limitations (accepted)

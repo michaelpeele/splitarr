@@ -59,6 +59,10 @@ make verify-sandbox  # full sandbox checks on :8011/:8012; prod on :8010 untouch
 probe metadata, the auto-split guard, watchdog gate, watcher observer, and
 `run_split` session ownership.
 
+The Phase 2 UI-first TV library pass is built locally with placeholder data and
+verified in sandbox. It is not promoted to `:8010` yet. Approved mockups live in
+`.project_documents/mockups/`.
+
 ## Roadmap
 
 - [ ] TMDB metadata integration (posters, episode details)

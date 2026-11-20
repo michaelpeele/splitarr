@@ -39,6 +39,27 @@ Use Curatarr initial format as layout guide only:
 
 Do not use Curatarr gold/sage/walnut colors.
 
+## Temporary preview viewer (future use)
+
+Used on 2026-11-20 for mobile review. From the repo root, run:
+
+```bash
+python3 -m http.server 8013 --bind 0.0.0.0 --directory .project_documents/mockups
+```
+
+Then open:
+
+- LAN: `http://192.168.1.200:8013/`
+- Tailnet: `http://splitarr.tail0307d.ts.net:8013/`
+- SVG boards: `/library.svg`, `/show-detail.svg`, `/episode-review.svg`, `/settings.svg`, `/updates.svg`, `/activity.svg`, `/log.svg`
+- PNG previews: `/screenshots/`
+
+Add a cache-bust query such as `?v=rev4` after regenerating previews. Stop with
+`Ctrl+C` in the shell, or kill the recorded PID. Check with `curl -I
+http://127.0.0.1:8013/`. This serves only `.project_documents/mockups/`. It does
+not touch app ports `:8010`, `:8011`, or `:8012`. The viewer was taken down after
+approval.
+
 ## Library filters and actions
 
 - Default view is `Candidates`.

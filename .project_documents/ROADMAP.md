@@ -44,30 +44,33 @@ produces two renamed `.mkv` outputs in the configured output folder.
       dual-episode files with detected points) and `probe_on_scan`.
 - [x] **Permanent sandbox harness** — `make verify-sandbox` checks 8011/8012
       without touching prod on 8010.
-- [ ] **Atomic Design frontend restructure** — migrate `frontend/src/` from flat
-      components/pages into atoms → molecules → organisms hierarchy with shared
-      `theme/`, `hooks/`, `api/` dirs. Use MetaDatarr as pilot template
-      (smallest frontend). See MetaDatarr `.project_documents/` for reference.
-- [ ] **Curatarr-like library UI** — defer until after Atomic Design restructure.
-      Keep Splitarr's current dark palette; borrow Curatarr's poster-grid layout,
-      filters, and card actions. TV shows only. Anime stays a later candidate
-      review; no movie support. Mockups required before build.
+- [x] **Atomic Design frontend restructure** — complete 2026-11-20. `frontend/src/`
+      uses atoms → molecules → organisms with shared `theme/`, `hooks/`, `api/`,
+      `utils/`, `navigation.ts`, `context/`, and `data/`. Commit `7b89c45`.
+- [x] **Curatarr-like library UI** — UI-only pass complete 2026-11-20. Mockups
+      approved before build. Splitarr dark palette and TV-only scope retained.
+      Commit `7b89c45`. Prod `:8010` not promoted.
 
 ## Phase 2 — Library & TMDB Integration
 
 - [ ] TMDB API client + metadata storage
-- [ ] TV show library (poster grid; no movies; anime checked later if candidates)
-- [ ] Show detail page (backdrop, info, seasons)
-- [ ] Show filter: all / hidden; hidden-only view with unhide
-- [ ] Per-show hide action for known non-double-episode series
+- [x] TV show library UI (poster grid; no movies; anime not yet reviewed)
+- [x] Show detail UI (backdrop, info, seasons; placeholder episodes)
+- [x] Show filter UI: `Candidates` default / `All` / `Hidden` with unhide
+- [x] Per-show hide UI for TV shows
 - [ ] Episode list with runtime flags and per-episode "Approve as is"
-- [ ] Episode review modal: frame thumbnails, larger selected frame, `<<` / `>>`
+      (UI list and flags built; approval action remains backend work)
+- [x] Episode review UI: frame thumbnails, larger selected frame, `<<` / `>>`
       navigation, and `<-` back to episode list
 - [ ] Override action from the frame/thumbnail view
 - [ ] Scan buttons per episode/season/show
 - [ ] Background scan jobs with progress updates
 - [ ] File metadata cache (no redundant probes)
 - [ ] Potential double-episode flagging via runtime heuristic
+
+UI-only Phase 2 pass completed 2026-11-20 in commit `7b89c45`: Library, Show
+Detail, Episode Review, Settings, Updates, Activity, and Log are placeholder
+screens. No TMDB, backend, Plex OAuth, Curatarr wiring, or Phase 3 behavior.
 
 ## Phase 3 — Learning, Automation & Repair
 

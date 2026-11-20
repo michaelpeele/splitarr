@@ -42,8 +42,9 @@ Work stays local. No push.
   annotation only and will not ship in the final UI. Added Curatarr roadmap note
   to review Splitarr Updates page as a compact Updates reference. All SVG files
   parse as XML. PNG previews regenerated at exact SVG sizes in
-  `.project_documents/mockups/screenshots/`. Temporary viewer on `:8013` stays
-  up. No UI feature code added.
+  `.project_documents/mockups/screenshots/`. Temporary viewer on `:8013` was used
+  for mobile review, then taken down. Recipe is in mockups `README.md`.
+  No UI feature code added.
 - Step 5 (mockup approval gate): complete. User approved revised static mockups
   on 2026-11-20. Scope footer is review annotation only; final UI omits it.
   Settings shell and review right-hand panel stay. No UI build started.
@@ -59,7 +60,7 @@ Work stays local. No push.
   dropdown, candidate states, book icons, eye/hide actions, and hidden-only
   unhide panel. All seven SVG files parse as XML. README now records filter and
   icon semantics. PNG previews regenerated at exact SVG sizes. Temporary viewer
-  on `:8013` stays up.
+  on `:8013` was taken down after approval.
 - Step 7 (updated Library mockup approval gate): complete. User replied
   `Approved` on 2026-11-20. UI build may start. Scope footer does not ship;
   TV-only behavior stays in routes/data and placeholder state.
@@ -82,6 +83,11 @@ Work stays local. No push.
   Matrix checks passed: `SCAN_DB_OK files=2 jobs=1`, `GUARD_MATRIX_OK cases=12`,
   `SESSION_OWNERSHIP_OK`, `OBSERVER_OK path=/media`, `WATCHDOG_SCAN_OK id=5`.
   Prod `:8010` untouched. No promotion. Docs synced. Local commit only. No push.
+- Step 10 (viewer teardown + final docs sync): complete. Temporary mockup viewer
+  on `:8013` was stopped with `kill 259724`; shell ended `143 (SIGTERM)` and no
+  listener remains. Recipe documented in `.project_documents/mockups/README.md`.
+  `ROADMAP.md`, `CHECKPOINT.md`, and root `README.md` now reflect the local
+  Phase 2 UI pass. Prod `:8010` still untouched. Local commit only. No push.
 
 ## Repository layout (as captured)
 
