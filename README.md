@@ -69,12 +69,14 @@ promoted. It uses optional `TMDB_KEY`, include-only libraries, raw TMDB JSON
 caching, library/show APIs, and two-phase hide with Sync. UI wiring to those
 APIs is complete locally and not promoted. Runtime double-episode flagging was
 added locally in `483f487` with global defaults and per-show/per-season
-overrides; it is not promoted. Per-episode actions remain pending.
+overrides. Per-episode action APIs were added locally in `fe23a6f`; UI action
+wiring remains pending. None of this local work is promoted.
 
 ## Roadmap
 
 - [x] TMDB backend metadata integration (local; UI wired)
 - [x] Runtime double-episode flagging (local; not promoted)
+- [x] Per-episode review APIs (local; UI wiring pending)
 - [ ] Per-show learning + auto-split profiles
 - [ ] Sonarr/Plex API integration
 - [ ] Episode history/lineage view

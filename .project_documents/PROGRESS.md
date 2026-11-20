@@ -200,6 +200,18 @@ Work stays local. No push.
   existing `awaiting_review` split job and reuses the queue split path. Add
   clear-review. No implementation, scoped scans, Plex/Curatarr, Phase 3,
   promotion, or push.
+- Step 21 (per-episode actions implementation): complete. User gave explicit
+  go-ahead after decision review. Backend/API only. Implemented in local commit
+  `fe23a6f`: `POST /api/v1/episodes/{episode_id}/approve-as-is` marks the episode
+  reviewed, sets `approved_as_is`, clears `potential_double`, cancels linked
+  `awaiting_review` jobs, and creates no split job. `POST .../override` requires
+  an `awaiting_review` job and reuses the shared split path with atomic job
+  claim. `POST .../clear-review` resets review state. Shared split approval
+  logic moved to `services/split_review.py`; queue approve/manual use the same
+  claim path. Reviewer fixes added duplicate-scheduling protection and
+  approve-as-is cancellation coverage. `make test` passed 80 tests, 1 Starlette
+  deprecation warning. `make verify-sandbox` OK on `:8011`/`:8012`. No UI,
+  scoped scans, Plex/Curatarr, Phase 3, prod promotion, or push.
 
 ## Repository layout (as captured)
 

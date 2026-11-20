@@ -89,8 +89,8 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
 - Backend follow-ons are documented in
   `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md`: runtime double-episode
   heuristic, per-episode actions, scoped scans, and separate Plex/Curatarr
-  design. Runtime heuristic implemented locally in `483f487`; others await
-  explicit go-ahead.
+  design. Runtime heuristic implemented locally in `483f487`; per-episode action
+  APIs in `fe23a6f`. Scoped scans and Plex/Curatarr await explicit go-ahead.
 
 ## Phase 2 UI wiring (local, 2026-11-20)
 - Approved UI wired to local backend library/root/show/scan and split-review
@@ -114,11 +114,20 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
 - `make test` passed 72 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
   Prod `:8010` unchanged and not promoted. No push.
 
+## Phase 2 per-episode actions (local, 2026-11-20)
+- Per-episode review APIs added locally in `fe23a6f`, backend/API only.
+- `approve-as-is` marks reviewed, clears `potential_double`, cancels linked
+  `awaiting_review` jobs, and creates no split job.
+- `override` requires an `awaiting_review` job and uses the shared atomic split
+  claim path. `clear-review` resets review state.
+- `make test` passed 80 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
+  Prod `:8010` unchanged and not promoted. No push.
+
 ## Next Steps (in order)
-1. Decide next major step: promote local backend, UI wiring, and runtime heuristic
-   behind a new Safety Gate, implement remaining documented backend follow-ons,
-   or do another UI pass. Requires user decision. Remaining follow-on code waits
-   for explicit go-ahead.
+1. Decide next major step: promote local backend, UI wiring, runtime heuristic,
+   and per-episode action APIs behind a new Safety Gate, implement remaining
+   documented backend follow-ons, or do another UI pass. Requires user decision.
+   Remaining follow-on code waits for explicit go-ahead.
 2. Per-show automation remains deferred to Phase 3.
 3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.

@@ -3,8 +3,8 @@
 Date: 2026-11-20
 
 Status: analysis complete. Runtime heuristic slice implemented locally in
-`483f487`. Per-episode actions approved with decisions recorded below;
-implementation pending. Scoped scans and Plex/Curatarr not approved.
+`483f487`. Per-episode action APIs implemented locally in `fe23a6f`. UI action
+wiring, scoped scans, and Plex/Curatarr await separate decisions.
 
 User sequence: proceed with backend follow-ons, document first if needed, ask
 before implementation, then ask separately about promotion.
@@ -164,6 +164,18 @@ Support `Approve as is` and override from the frame/thumbnail review view.
 - Keep scoped scans, Plex/Curatarr integration, Phase 3, promotion, and push out
   of scope.
 - Wait for explicit go-ahead before implementation.
+
+### Implementation status
+
+- Complete for backend/API in local commit `fe23a6f`.
+- Endpoints: `POST /api/v1/episodes/{episode_id}/approve-as-is`,
+  `POST /api/v1/episodes/{episode_id}/override`, and
+  `POST /api/v1/episodes/{episode_id}/clear-review`.
+- Approve-as-is cancels linked `awaiting_review` jobs and creates no split job.
+- Override reuses the shared atomic split claim path.
+- `make test` passed 80 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
+- UI action wiring, scoped scans, Plex/Curatarr, Phase 3, promotion, and push
+  remain out of scope.
 
 ## Follow-on 3 — scoped library scan buttons
 
