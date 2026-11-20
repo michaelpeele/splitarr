@@ -3,7 +3,11 @@
       <rect width="64" height="64" rx="14" fill="#0d0d0d"/>
       <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#2e7d32" stroke-width="2"/>
       <rect x="7" y="23" width="16" height="19" rx="2" fill="#1a1a1a" stroke="#e0e0e0" stroke-width="2"/>
+      <rect x="9" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="13" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="17" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
+      <rect x="9" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="13" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="17" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
       <rect x="41" y="23" width="16" height="19" rx="2" fill="#1a1a1a" stroke="#e0e0e0" stroke-width="2"/>
+      <rect x="43" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="47" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="51" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
+      <rect x="43" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="47" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="51" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
       <g transform="translate(6.4 6.4) scale(0.8)"><path d="M32 31 L17 8 L23 7 L35 28 Z" fill="#e0e0e0"/>
       <path d="M32 31 L47 8 L41 7 L29 28 Z" fill="#e0e0e0"/>
       <path d="M32 31 L23 46" stroke="#e0e0e0" stroke-width="4" stroke-linecap="round"/>
@@ -16,7 +20,7 @@
   <circle cx="28" cy="29" r="15" fill="#2e7d32"/>
   <text x="28" y="34" fill="#ffffff" font-size="13" font-weight="700" text-anchor="middle">04</text>
   <text x="52" y="26" fill="#e0e0e0" font-size="18" font-weight="700">App Tile</text>
-  <text x="52" y="45" fill="#999999" font-size="11.5">Rounded black tile, green border, scissor and two blocks.</text>
+  <text x="52" y="45" fill="#999999" font-size="11.5">Rounded black tile, green border, film-strip blocks and scissor.</text>
   <rect x="10" y="62" width="326" height="266" rx="10" fill="#1a1a1a"/>
   <rect x="360" y="62" width="230" height="266" rx="10" fill="#1a1a1a"/>
   <text x="22" y="84" fill="#999999" font-size="10.5" font-weight="600">BROWSER FAVICON</text>

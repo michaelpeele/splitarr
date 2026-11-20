@@ -11,7 +11,7 @@ Gallery: `/mockups/favicon/` (sandbox: `http://localhost:8011/mockups/favicon/`)
 | 01 | Split Frame | [PNG](screenshots/split-frame.png) | [SVG](split-frame.svg) | Two dark square frames, centered scissor, green cut line |
 | 02 | Film Strip Cut | [PNG](screenshots/film-strip-cut.png) | [SVG](film-strip-cut.svg) | Perforated film-strip squares split by green scissor blades |
 | 03 | Minimal Scissor S | [PNG](screenshots/minimal-scissor-s.png) | [SVG](minimal-scissor-s.svg) | Curved scissor silhouette with S negative space, green accent |
-| 04 | App Tile | [PNG](screenshots/app-tile.png) | [SVG](app-tile.svg) | Rounded black tile, subtle green border, scissor and two blocks |
+| 04 | App Tile | [PNG](screenshots/app-tile.png) | [SVG](app-tile.svg) | Rounded black tile, subtle green border, film-strip blocks and scissor |
 | 05 | High Contrast Mark | [PNG](screenshots/high-contrast-mark.png) | [SVG](high-contrast-mark.svg) | Thick grey scissor, green cut, bold squares for 16 px clarity |
 | 06 | Cinema Split | [PNG](screenshots/cinema-split.png) | [SVG](cinema-split.svg) | Angled film-frame squares, diagonal scissor, compact badge |
 

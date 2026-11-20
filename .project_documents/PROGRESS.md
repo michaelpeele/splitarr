@@ -602,3 +602,21 @@ Source: handoff review plus documented next-step plan.
   `pi-docker.tail0307d.ts.net`. Review URL:
   `http://pi-docker.tail0307d.ts.net:8011/mockups/favicon/`. No app files
   changed. No app promotion. Prod on 8010 untouched. No push.
+- Step 44 (App Tile revision): complete. User requested film strip top and
+  bottom on the two blocks only, with no position change. Added three light
+  perforations along the top and bottom edge of each block inside the `#ico`
+  symbol. Kept tile, border, blocks, scissor, and board layout positions
+  unchanged. Updated option descriptions in SVG, gallery, and README.
+  Regenerated `screenshots/app-tile.png` at 1200 × 760 px. Tailnet preview serves
+  the updated files. No app files changed.
+- Step 45 (App Tile diff review): complete. `git diff --check` clean. Reviewed
+  all five changed files. Only App Tile artwork, its description, the regenerated
+  PNG, and this progress log changed. Verified Tailnet gallery and PNG previews
+  return HTTP 200. No behavioral fix needed.
+- Step 46 (App Tile verification): complete. `make build` passed: `tsc` +
+  `vite build`, 70 modules, no errors. `make test` passed: 89 tests. First
+  `make verify-sandbox` run stopped because the Tailnet preview listener held
+  port 8011. Paused that listener, reran `make verify-sandbox`, and it passed:
+  guard matrix 12 cases, session ownership, observer, watchdog scan. Restarted
+  the preview server on `0.0.0.0:8011`; gallery, PNG, and MagicDNS returned
+  HTTP 200. Prod on 8010 untouched. No app files changed. No push.
