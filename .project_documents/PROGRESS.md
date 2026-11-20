@@ -596,3 +596,9 @@ Source: handoff review plus documented next-step plan.
   `make verify-sandbox` passed on ports 8011/8012: guard matrix, session
   ownership, observer, watchdog scan. Prod on 8010 untouched. Static mockups
   committed locally only. No push. No promotion; Safety Gate approval pending.
+- Step 43 (tailnet mockup review): complete. User gave explicit Safety Gate
+  approval for mockup review exposure only. Rebound the static preview server to
+  `0.0.0.0:8011` and verified HTTP 200 from `100.109.231.108` and MagicDNS
+  `pi-docker.tail0307d.ts.net`. Review URL:
+  `http://pi-docker.tail0307d.ts.net:8011/mockups/favicon/`. No app files
+  changed. No app promotion. Prod on 8010 untouched. No push.
