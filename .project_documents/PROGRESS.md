@@ -1,13 +1,13 @@
 # Splitarr — Implementation Progress Snapshot
 
-> Point-in-time snapshot of the codebase. **Last updated: 2026-11-14, Sprint 1
-> complete.** Derived from the current source; refresh after each meaningful
-> change.
+> Point-in-time snapshot of the codebase. **Last updated: 2026-11-20, pre-alpha
+> promotion verified.** Derived from the current source; refresh after each
+> meaningful change.
 
 ## Repository layout (as captured)
 
 ```
-~/ai-projects/Splitarr            (repo root = /codebase/splitarr)
+~/ai-projects/splitarr           (repo root = /home/michaelpeele/ai-projects/splitarr)
 ├── .gitignore
 ├── .test-media/
 │   └── Curious George - S01E01-02 - ... WEBRip-1080p.mkv
@@ -21,8 +21,8 @@
 │   ├── models.py
 │   ├── schemas.py
 │   ├── requirements.txt
-│   ├── routers/  (folders.py, queue.py, settings.py)
-│   └── services/ (detector.py, renamer.py, scanner.py, splitter.py, settings_store.py)
+│   ├── routers/  (folders.py, frames.py, queue.py, settings.py)
+│   └── services/ (detector.py, frames.py, renamer.py, scanner.py, splitter.py, settings_store.py, watcher.py)
 └── frontend/
     ├── index.html
     ├── package.json
@@ -37,9 +37,10 @@
 
 ## Backend — what is implemented
 
-- **API server**: FastAPI app in `main.py`, CORS enabled, three routers mounted
-  (`/api/v1/queue`, `/api/v1/settings`, `/api/v1/folders`). Serves built
-  frontend from `frontend/dist` if present. Health check at `/api/health`.
+- **API server**: FastAPI app in `main.py`, CORS enabled, four routers mounted
+  (`/api/v1/queue`, `/api/v1/settings`, `/api/v1/folders`, `/api/v1/frames`).
+  Serves built frontend from `frontend/dist` if present. Health check at
+  `/api/health`.
 - **DB init**: `Base.metadata.create_all(bind=engine)` on startup.
 - **Models**: all core tables defined in `models.py` (settings, watched_folders,
   series, seasons, episodes, episode_files, split_jobs, media_files,
@@ -60,8 +61,12 @@
     session; a rejected approval leaves the job in `awaiting_review`.
 - **Scanner service**: discovers video files in watched folders; creates
   EpisodeFiles; creates SplitJobs for dual-episode filenames; `run_analysis`
-  probes duration + detects split points; `background_scan` updates ScanTask
-  progress.
+  probes duration + detects split points; global `auto_split` only starts
+  automatic split for `expected_episodes == 2` with detected points;
+  `probe_on_scan` records duration for single-episode files; `background_scan`
+  updates ScanTask progress.
+- **Watcher service**: `SPLITARR_ENABLE_WATCHDOG=1` starts a debounced
+  watchdog observer; gate off keeps the manual "Scan" flow only.
 - **Detector service**: ffprobe duration/info, chapters, blackdetect, silence
   detect, ordered `detect_split_points`, `rank_split_points` (25%–75% band,
   dedupe, midpoint ranking, fallback), frame extraction
@@ -70,8 +75,8 @@
   seeking); validates the chosen point against the media duration; writes
   outputs to the configured output folder; raises on filename collision;
   records `MediaFile` rows; sets completed/failed.
-- **Settings store**: reads `output_folder` (and other settings) incl. the
-  `{"value": ...}` shape.
+- **Settings store**: reads `output_folder`, `auto_split`, and `probe_on_scan`
+  incl. the `{"value": ...}` shape.
 - **Renamer service**: filename parser (`parse_filename`, supports
   `E01E02` / `E01-E02` / `E01-02` / `E0102` and real filenames with trailing
   tags), `is_dual_episode`, `rename_output_files` to Sonarr-style.
@@ -89,35 +94,154 @@
 - **Settings**: watch folder management, output folder, detection toggles,
   auto-split and probe-on-scan toggles.
 
-## Status (Sprint 1 — 2026-11-14)
+## Status (pre-alpha promotion verified — 2026-11-20)
 
-Resolved this sprint:
+Resolved:
 
-- **Testing** — 26 automated tests pass in the sandbox container
-  (parser, split-point ranking, and full API smoke). The real 507MB file was
-  split end-to-end in the sandbox.
-- **Output folder** — `splitter`/`renamer` now write to the configured output
+- **Testing** — 29 automated tests pass in the sandbox container (parser,
+  split-point ranking, and full API smoke). The real 507MB file was split
+  end-to-end in the sandbox.
+- **Output folder** — `splitter`/`renamer` write to the configured output
   folder (settings, else `OUTPUT_DIR`).
 - **DB path / test isolation** — `backend/conftest.py` pins `DATA_DIR`/
   `OUTPUT_DIR` and imports `main` once per session.
-
-Still open (next phase / pre-deploy):
-
-- **Frame-serving endpoint** — detector can extract frames, but there is no
-  `/api/v1/frames/{token}` yet; the `FrameStrip` has nothing to fetch.
-- **Folder watcher** — `watchdog` is in `requirements.txt`, but the flow is
-  polling-based (manual "Scan"). Continuous watching is not wired.
+- **Frame-serving endpoint** — `/api/v1/frames/{token}` serves extracted
+  frames with a path-traversal guard; `FrameStrip` fetches the strip.
+- **Folder watcher** — `watchdog` observer is wired behind
+  `SPLITARR_ENABLE_WATCHDOG=1`; gate off keeps manual "Scan" only.
+- **Settings behavior** — `auto_split` (global, default off) and
+  `probe_on_scan` are wired and verified in the sandbox harness.
 - **Production Funnel/Tailscale verification** — LAN `:8010`, tailnet HTTPS,
-  Funnel, split into prod `/output`. Gated on the Pre-Promotion Safety Gate.
+  Funnel, and E2E split into prod `/output` all verified after the Safety Gate.
+
+Still open (next phase):
+
 - **Detection speed** — `blackdetect` on a large 1080p file takes ~9 min;
   optimization deferred.
+- **Per-show automation** — global `auto_split` exists; per-show toggles and
+  confidence learning stay in Phase 3.
+- **Library UI** — Atomic Design restructure first, then TV-only poster grid;
+  mockups required before build.
 
 ## Host command mapping
 
 - Repo root on host: `~/ai-projects/splitarr`
 - Host has **no system ffmpeg/pytest** — run tests in the sandbox container
   (see `PENDING_TESTS.md`).
-- Sandbox: `docker compose -f docker-compose.dev.yml up -d --build` →
-  `http://127.0.0.1:8010/api/health`.
+- Sandbox suite: `make test` → rebuild sandbox image, 29 tests.
+- Sandbox frontend build: `make build`.
+- Full sandbox verification: `make verify-sandbox` → gate-off/on containers on
+  `:8011`/`:8012`; prod on `:8010` untouched.
+- `docker compose -f docker-compose.dev.yml up -d --build` binds `:8010`; do
+  not run it while prod owns `:8010`.
 - Prod: `docker compose up -d --build` (Tailscale sidecar, port 8010).
 - Test media: `~/ai-projects/splitarr/.test-media/`.
+
+## Session work log — 2026-11-20
+
+Source: handoff review plus documented next-step plan.
+
+- Step 1 (test repair): complete.
+  - Restored missing `test_frames_endpoint_serves_review_strip` header in
+    `backend/tests/test_api_flow.py`. Uses
+    `FrameShow.S05E11E12.mkv` and its original body.
+  - API-flow file now defines 6 tests.
+- Step 2 (test suite): complete.
+  - `make test` rebuilt sandbox image and ran suite: `29 passed, 1 warning`.
+  - `pytest --collect-only -q`: 29 tests — API flow 6, detector 6, renamer 17.
+  - Count is 29, not 28: the broken review-strip body collected no test before
+    Step 1. Restoring its header added one real test.
+  - Risk checks passed: watcher imports and watchdog gate, auto-split guard,
+    `run_split(job_id, db=None)` session ownership, probe-duration assertions.
+- Step 3 (frontend build): complete.
+  - `make build` passed. `dist/assets/index-zpdW60r9.js` 181.16 kB.
+  - `npm audit`: 4 vulnerabilities, nonblocking.
+- Step 4 (sandbox verification): complete. Prod untouched.
+  - Port 8010 checked first: prod owns it (`splitarr` + `ts-splitarr`),
+    `/api/health` 200. Prod not stopped. User chose 8011 for sandbox.
+  - `make build-sandbox` passed. Ran two verify containers from
+    `splitarr-dev-splitarr-sandbox:latest` with `--user 1000:1000`:
+    `splitarr-verify-off` on 8011 (`SPLITARR_ENABLE_WATCHDOG=0`) and
+    `splitarr-verify-on` on 8012 (`SPLITARR_ENABLE_WATCHDOG=1`).
+    Both `/api/health` 200.
+  - Settings API verified: `PUT /api/v1/settings/{key}` with
+    `{"value": true}` returns `{"key":{"value":true}}`; GET matches.
+    Set `probe_on_scan=true`, `auto_split=false` on both.
+  - Added watched folder `/media`; `POST /api/v1/queue/scan` completed on
+    both: 2 files, no error.
+  - `probe_on_scan` verified in SQLite: `Show.S02E01.mkv` (single ep)
+    recorded `duration_seconds=10.0` and `last_probed_at`; no `SplitJob`
+    created for it. Dual-ep file got one `awaiting_review` job.
+  - Auto-split guard matrix (`guard_matrix.py`, 12 cases) passed in the
+    gate-off container: thread starts and status `processing` only when
+    `auto_split=True`, `expected_episodes==2`, and points non-empty.
+    All other cases stay `awaiting_review`, no thread.
+  - Watchdog gate verified functionally: new video triggered scans only
+    in the gate-on container (scans 1–5); gate-off stayed at scan 1.
+    Duplicate scans from multiple inotify events observed, nonblocking.
+- Step 5 (wiring review): complete.
+  - `watcher.py` reviewed: module-level `manager`, `start_watchers()`,
+    `stop_watchers()`, `refresh_watchers(db=None)`, gate
+    `SPLITARR_ENABLE_WATCHDOG == "1"`, observer scheduled per enabled
+    existing folder. `observer_check.py` passed: `OBSERVER_OK path=/media`.
+  - `splitter.py:121` reviewed: `run_split(job_id, db=None)` opens its own
+    `SessionLocal` only when `db is None` and closes only that session.
+    `session_ownership.py` passed: `SESSION_OWNERSHIP_OK`.
+- Permanent verification harness: complete.
+  - User asked whether sandbox testing could be permanent; approved recommended
+    plan. Added `scripts/verify-sandbox.sh` plus `scripts/verify/` checks:
+    `guard_matrix.py`, `session_ownership.py`, `observer_check.py`,
+    `check_scan_db.py`, `check_watchdog_scan.py`.
+  - `Makefile`: added `verify-sandbox` target (`build-sandbox` then
+    `bash scripts/verify-sandbox.sh`) and `.PHONY` entry. Runs gate-off/on
+    containers on 8011/8012 with unique names; prod on 8010 untouched;
+    cleanup via trap.
+  - Old manual containers removed. `make verify-sandbox` passed:
+    `SCAN_DB_OK files=2 jobs=1` (both), `GUARD_MATRIX_OK cases=12`,
+    `SESSION_OWNERSHIP_OK`, `OBSERVER_OK path=/media`,
+    `WATCHDOG_SCAN_OK id=5`, final `verify-sandbox: OK`.
+- Step 6 (Pre-Promotion Safety Gate): green. Prod unchanged by gate.
+  - Backup folder:
+    `/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_034527-splitarr-promo/`.
+    Contains `backup.sh`, `restore.sh`, `files/`, `container-state/tailscale-data/`,
+    `docker-inspect/`, `inventory.txt`, `manifest.txt`, `manifest.sha256`.
+  - `backup.sh` passed. It backs up current repo state, including uncommitted
+    `PROGRESS.md`, `ROADMAP.md`, `Makefile`, test fix, and `scripts/`.
+    Host `tailscale-data` is root-owned mode 700, so Tailscale state was
+    captured from the running container with `docker cp`.
+  - Inventory recorded git HEAD `7935112`, dirty working tree, LAN 8010 health
+    `{"status":"ok"}`, running containers/images, no-interpolate compose config,
+    output ownership `michaelpeele:michaelpeele`, and Tailscale Funnel URL.
+  - `sha256sum -c manifest.sha256` passed for all 135 archived files.
+  - Restore dry run passed: archived `files/` copied to
+    `/tmp/opencode/splitarr-restore-test`; `diff -qr` clean, 124 files.
+  - Rollback note: `restore.sh` restores archived repo files but does not
+    copy `container-state/tailscale-data` back into the host bind mount.
+    Host `tailscale-data` persists across container removal, so rollback keeps
+    Tailscale state unless that host directory is lost.
+- Step 6 promotion verification: complete. Safety Gate was green first.
+  - `docker compose up -d --build` rebuilt `splitarr-splitarr:latest`;
+    `ts-splitarr` stayed running; `splitarr` recreated healthy.
+  - LAN `http://127.0.0.1:8010/api/health` returned `{"status":"ok"}`.
+  - Tailnet `https://splitarr.tail0307d.ts.net/api/health` returned HTTP 200.
+  - `tailscale funnel status` showed `https://splitarr.tail0307d.ts.net
+    (Funnel on)` and `/ proxy http://127.0.0.1:8000`.
+  - E2E split used a fresh 60s dual-episode test file and fresh output dir
+    `/output/e2e-verify-20261120-0348` to avoid old output collisions.
+    Scan 3 completed 2 files; job 3 was approved at 30.0s and completed.
+    Outputs: `E2E.Verify.S01E01.mkv` (30.0s) and
+    `E2E.Verify.S01E02.mkv` (28.8s), both uid/gid `1000:1000` in container
+    and `michaelpeele:michaelpeele` on host.
+  - Temporary `output_folder` setting removed after verification;
+    `GET /api/v1/settings` returned `{}`. Temporary media file removed;
+    verification outputs retained as evidence.
+- Step 7 (docs sync): complete.
+  - `README.md`: host port `:8010`, automation behavior, permanent harness.
+  - `CHECKPOINT.md`: git repo state, 29 tests, wired settings/watchdog/frames,
+    2026-11-20 promotion, latest rollback path.
+  - `PENDING_TESTS.md`: 29 tests, permanent `make verify-sandbox`, production
+    and Safety Gate evidence.
+  - `ROADMAP.md`: production deploy, frame serving, settings toggles, sandbox
+    harness, and global auto-split marked done; per-show automation remains.
+  - `PROGRESS.md`: stale Sprint 1 status and command mapping corrected.
+- Step 8 (local commit): complete. Working tree clean. No push.

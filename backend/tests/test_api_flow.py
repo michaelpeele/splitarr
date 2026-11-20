@@ -205,6 +205,10 @@ def test_auto_split_skips_review_and_completes(client, tmp_path):
         assert "AutoShow.S02E08.mkv" in names, names
     finally:
         _set_setting(client, "auto_split", False)
+
+
+def test_frames_endpoint_serves_review_strip(client, tmp_path):
+    media = _make_media(tmp_path, "FrameShow.S05E11E12.mkv")
     _register_folder(client, media.parent)
     scan_id = _start_scan(client)
     _wait_for_scan(client, scan_id)

@@ -7,6 +7,7 @@
 #   make test        # backend tests only (in container)
 #   make build       # frontend type-check + build only
 #   make sandbox     # build + run the dev sandbox on :8010
+#   make verify-sandbox # full sandbox checks on :8011/:8012, prod untouched
 #   make up          # build + run the prod (Tailscale) stack
 #   make logs        # tail sandbox logs
 
@@ -14,7 +15,7 @@ SHELL          := /bin/bash
 REPO           := $(CURDIR)
 SANDBOX_IMAGE  ?= splitarr-dev-splitarr-sandbox:latest
 
-.PHONY: check test build sandbox up logs clean
+.PHONY: check test build sandbox verify-sandbox up logs clean
 
 # Build the sandbox image (ffmpeg + backend runtime) so `test` has an env with
 # the real media toolchain.
@@ -41,6 +42,10 @@ check: test build
 # Dev sandbox: read-only test media, writable .test-output, host :8010.
 sandbox:
 	docker compose -f docker-compose.dev.yml up -d --build
+
+# Full sandbox verification on :8011/:8012. Never touches the prod stack.
+verify-sandbox: build-sandbox
+	bash scripts/verify-sandbox.sh
 
 # Production stack (Tailscale sidecar + app) on host :8010.
 up:

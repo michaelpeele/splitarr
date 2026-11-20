@@ -9,7 +9,7 @@ Splitarr is a self-hosted web application for splitting dual-episode video files
 - 👁️ **Manual review** – approve or adjust detected split points before splitting
 - ✂️ **Lossless splitting** – fast `-c copy` cuts with no quality loss
 - 🏷️ **Sonarr-style renaming** – automatically renames output files (e.g., `Show.S01E01.mkv`, `Show.S01E02.mkv`)
-- ⚙️ **Full settings UI** – configure folders, detection thresholds, and automation
+- ⚙️ **Settings UI** – manage watch folders, output folder, and automation toggles
 - 🐳 **Docker deployment** – one-command install via docker-compose
 
 ## Quick Start
@@ -21,33 +21,24 @@ Splitarr is a self-hosted web application for splitting dual-episode video files
 
 ### Running with Docker
 
-1. Clone this repository
-2. Edit `docker-compose.yml` to mount your media folders
+1. Clone this repository.
+2. Edit `docker-compose.yml` to mount your media folders.
 3. Run:
 
 ```bash
-docker-compose up -d
+docker compose up -d --build
 ```
 
-4. Open http://localhost:8000
+4. Open http://localhost:8010.
 
-### Running locally (development)
+The Tailscale sidecar publishes host port `8010` to container port `8000`.
 
-**Backend:**
-```bash
-cd backend
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-```
+## Automation
 
-**Frontend:**
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-The frontend dev server proxies API calls to `localhost:8000`.
+- `probe_on_scan` (settings) records duration metadata during scans. Default: off.
+- `auto_split` (settings) is a global toggle. Default: off.
+- When `auto_split` is on, only dual-episode files with detected split points split automatically. Other files go to review.
+- `SPLITARR_ENABLE_WATCHDOG=1` enables continuous folder watching. Default: off ("Scan" stays manual).
 
 ## Usage
 
@@ -56,6 +47,17 @@ The frontend dev server proxies API calls to `localhost:8000`.
 3. Splitarr finds dual-episode files and queues them for review.
 4. In the **Queue**, review each file, approve the detected split point or enter a manual time.
 5. Splitarr splits the file and writes `S01E01.mkv` + `S01E02.mkv` to the output folder (or next to the source).
+
+## Verification
+
+```bash
+make check           # 29 tests + frontend build
+make verify-sandbox  # full sandbox checks on :8011/:8012; prod on :8010 untouched
+```
+
+`make verify-sandbox` is the permanent harness. It checks settings, scanning,
+probe metadata, the auto-split guard, watchdog gate, watcher observer, and
+`run_split` session ownership.
 
 ## Roadmap
 

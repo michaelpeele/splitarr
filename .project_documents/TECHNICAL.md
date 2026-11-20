@@ -115,5 +115,5 @@ for now; detection-speed optimization is deferred.
 
 ## Testing
 
-See `PENDING_TESTS.md` for the run command and coverage. Currently 26 tests
+See `PENDING_TESTS.md` for the run command and coverage. Currently 29 tests
 pass in the container (parser, ranking, and full API smoke).
