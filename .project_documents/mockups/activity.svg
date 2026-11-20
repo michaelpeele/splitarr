@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620">
+  <style>
+    .bg{fill:#0d0d0d}.panel{fill:#1a1a1a}.surface{fill:#222}.line{stroke:#333;stroke-width:1}
+    .text{fill:#e0e0e0;font:12px Inter,'Segoe UI',sans-serif}.muted{fill:#999;font:11px Inter,'Segoe UI',sans-serif}
+    .strong{fill:#fff;font:600 14px Inter,'Segoe UI',sans-serif}.title{fill:#fff;font:600 18px Georgia,serif}
+    .icon{fill:#999;font:14px Inter,'Segoe UI',sans-serif}.tiny{fill:#999;font:10px Inter,'Segoe UI',sans-serif}
+    .accent{fill:#2e7d32}.warn{fill:#ff9800}.danger{fill:#c62828}.badge{fill:#222;stroke:#333}
+  </style>
+  <defs>
+    <g id="book-icon" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 2.5c2.2-.7 4.4-.5 6.2.8L10 5.2l1.8-1.9c1.8-1.3 4-1.5 6.2-.8v11.7c-2.2-.7-4.4-.5-6.2.8L10 17l-1.8-1.9c-1.8-1.3-4-1.5-6.2-.8z"/>
+      <path d="M10 5.2V17"/>
+    </g>
+  </defs>
+  <rect width="1200" height="620" class="bg"/>
+  <rect x="0" y="0" width="160" height="620" class="panel"/>
+  <line x1="159.5" x2="159.5" y2="620" class="line"/>
+  <text x="18" y="30" class="icon">☰</text><text x="38" y="30" class="strong">Splitarr</text>
+  <g transform="translate(18,98)" color="#999"><use href="#book-icon"/></g><text x="40" y="110" class="text">Library</text>
+  <text x="20" y="148" class="icon">▶</text><text x="40" y="148" class="text">Review</text>
+  <text x="20" y="186" class="icon">⚙</text><text x="40" y="186" class="text">Settings</text>
+  <text x="40" y="212" class="muted">Plex OAuth</text>
+  <text x="40" y="234" class="muted">Updates</text>
+  <rect x="30" y="246" width="120" height="22" rx="4" class="surface"/>
+  <text x="40" y="261" class="muted">Activity</text>
+  <text x="40" y="288" class="muted">Log</text>
+  <text x="18" y="560" class="muted">TV only</text>
+
+  <text x="184" y="34" class="title">Activity</text>
+  <rect x="282" y="20" width="58" height="22" rx="4" class="accent"/>
+  <text x="294" y="35" class="strong">live</text>
+  <text x="352" y="34" class="muted">Placeholder feed · TV only</text>
+
+  <rect x="184" y="52" width="992" height="40" rx="6" class="panel"/>
+  <text x="198" y="77" class="icon">⌕</text><text x="218" y="77" class="muted">Category: All</text>
+  <text x="330" y="77" class="icon">▾</text>
+  <rect x="1064" y="60" width="96" height="24" rx="4" class="surface"/>
+  <text x="1084" y="76" class="icon">↻</text><text x="1102" y="76" class="muted">Refresh</text>
+
+  <rect x="184" y="104" width="992" height="84" rx="8" class="panel"/>
+  <text x="204" y="130" class="icon">▶</text><text x="228" y="130" class="strong">Scan progress</text>
+  <rect x="1060" y="116" width="96" height="22" rx="4" class="badge"/>
+  <text x="1074" y="131" class="muted">running</text>
+  <text x="204" y="154" class="muted">24 / 80 files · potential doubles: 3</text>
+  <rect x="204" y="164" width="952" height="8" rx="4" class="surface"/>
+  <rect x="204" y="164" width="286" height="8" rx="4" class="accent"/>
+
+  <rect x="184" y="204" width="992" height="348" rx="8" class="panel"/>
+  <text x="204" y="232" class="strong">Recent events</text>
+  <text x="1090" y="232" class="muted">Newest first</text>
+  <line x1="184" y1="244.5" x2="1176" y2="244.5" class="line"/>
+
+  <rect x="196" y="254" width="968" height="44" rx="6" class="surface"/>
+  <text x="212" y="280" class="muted">04:18:02</text><text x="304" y="280" class="icon">▶</text>
+  <text x="332" y="280" class="strong">Scan started</text><text x="520" y="280" class="muted">/tv/placeholder</text>
+
+  <rect x="196" y="306" width="968" height="44" rx="6" class="surface"/>
+  <text x="212" y="332" class="muted">04:17:51</text><text x="304" y="332" class="warn">⚠</text>
+  <text x="332" y="332" class="strong">Potential double</text><text x="520" y="332" class="muted">Alpha Station · S01E02-E03 · 88 min</text>
+
+  <rect x="196" y="358" width="968" height="44" rx="6" class="surface"/>
+  <text x="212" y="384" class="muted">04:17:40</text><text x="304" y="384" class="accent">✓</text>
+  <text x="332" y="384" class="strong">Split approved</text><text x="520" y="384" class="muted">Beacon Hill · S02E05 · 00:45:00</text>
+
+  <rect x="196" y="410" width="968" height="44" rx="6" class="surface"/>
+  <text x="212" y="436" class="muted">04:17:18</text><text x="304" y="436" class="icon">⌕</text>
+  <text x="332" y="436" class="strong">Frames loaded</text><text x="520" y="436" class="muted">City Lights · 7 frames</text>
+
+  <rect x="196" y="462" width="968" height="44" rx="6" class="surface"/>
+  <text x="212" y="488" class="muted">04:16:59</text><text x="304" y="488" class="icon">▦</text>
+  <text x="332" y="488" class="strong">Library refreshed</text><text x="520" y="488" class="muted">32 TV shows · placeholder</text>
+
+  <text x="204" y="534" class="tiny">Rows are static placeholders. No activity API in this pass.</text>
+
+  <rect x="160" y="574" width="1040" height="46" class="panel"/>
+  <line x1="160" y1="573.5" x2="1200" y2="573.5" class="line"/>
+  <g transform="translate(182,590)" color="#999"><use href="#book-icon"/></g><text x="204" y="602" class="muted">TV Library</text>
+  <text x="292" y="602" class="icon">↻</text><text x="312" y="602" class="muted">Scan</text>
+  <text x="1080" y="602" class="icon">●</text><text x="1098" y="602" class="muted">idle</text>
+</svg>

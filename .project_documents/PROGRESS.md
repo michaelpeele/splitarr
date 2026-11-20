@@ -4,6 +4,85 @@
 > promotion verified.** Derived from the current source; refresh after each
 > meaningful change.
 
+## Phase 2 — UI-first pass (2026-11-20)
+
+Scope: UI only, placeholder data. TV shows only. Curatarr initial format as
+visual guide. No backend, TMDB client, Plex OAuth backend, Curatarr backend,
+Phase 3 learning, auto-split, confidence, mark-as-wrong, re-split, or lineage.
+Work stays local. No push.
+
+- Step 1 (docs): complete. Read `AGENTS.md`, `workflow.md`, `ROADMAP.md`,
+  `PROJECT_PLAN.md`, `USER_FLOWS.md`, `CHECKPOINT.md`, `PROGRESS.md`. Phase 1
+  complete. Last commit `61b8805`.
+- Step 2 (structure + Curatarr reference audit): complete. Splitarr frontend is
+  flat: `components/` and `pages/`; `api/client.ts` exists; no `hooks/`,
+  `theme/`, icon library, CSS variables, route config, or shared time/status
+  utils. Palette: bg `#0d0d0d`, text `#e0e0e0`, panels `#1a1a1a`, borders `#222`,
+  muted `#999`, accent `#2e7d32`. Strict TS has `noUnusedLocals` and
+  `noUnusedParameters`. Backend catch-all serves `index.html`, so deep routes
+  work. Curatarr has no static mockups; initial format comes from docs and
+  snapshots. Useful pattern: fixed nav, bottom action bar, A–Z 2:3 poster grid,
+  sticky filter strip, one card per show, icon actions, compact spacing. Curatarr
+  has no Updates view and no episode/review UI. Keep Splitarr palette.
+- Step 3 (Atomic Design restructure): complete. Moved flat UI into
+  `components/atoms/`, `components/molecules/`, `components/organisms/`, plus
+  shared `theme/`, `hooks/`, `utils/`, `navigation.ts`; kept `api/client.ts`.
+  Preserved routes, behavior, user-visible strings, and comments. Centralized
+  palette, status colors, time formatting, nav config, queue/scan/frame/review
+  hooks. `make build` passed: `dist/assets/index-CJzLFtXD.js` 182.52 kB.
+- Step 4 (mockups): complete, revised. Seven static SVG boards in
+  `.project_documents/mockups/`: `library.svg`, `show-detail.svg`,
+  `episode-review.svg`, `settings.svg`, `updates.svg`, `activity.svg`, `log.svg`.
+  `README.md` indexes boards and records palette, responsive intent, and scope.
+  Boards use placeholder TV data, Splitarr dark palette, compact type, icons,
+  fixed nav, filter/action strips, 2:3 posters, and bottom action bar. Library
+  nav and TV Library action now use an open-book icon like Curatarr. Episode
+  review left list uses 28px rows; right review panel unchanged. Show detail
+  episode list uses 30px rows. Settings shell stays. Scope text is review
+  annotation only and will not ship in the final UI. Added Curatarr roadmap note
+  to review Splitarr Updates page as a compact Updates reference. All SVG files
+  parse as XML. PNG previews regenerated at exact SVG sizes in
+  `.project_documents/mockups/screenshots/`. Temporary viewer on `:8013` stays
+  up. No UI feature code added.
+- Step 5 (mockup approval gate): complete. User approved revised static mockups
+  on 2026-11-20. Scope footer is review annotation only; final UI omits it.
+  Settings shell and review right-hand panel stay. No UI build started.
+- Step 6 (library filter design decision): complete. Default view is
+  `Candidates`; filter control is a Curatarr-style dropdown with `Candidates`,
+  `All`, and `Hidden`; `All` excludes hidden and may include candidates;
+  `Hidden` shows only hidden; hidden never appears in candidates or all;
+  candidate and hidden are mutually exclusive. Eye action stays hide-only and
+  clears candidate. `🎬` rejected as candidate icon because it implies movies
+  and cannot use gray/yellow/green coding reliably. Chosen candidate icon is a
+  colorable SVG with two overlapping frames: gray off, yellow candidate pending
+  metadata build, green candidate ready. `library.svg` updated with the open
+  dropdown, candidate states, book icons, eye/hide actions, and hidden-only
+  unhide panel. All seven SVG files parse as XML. README now records filter and
+  icon semantics. PNG previews regenerated at exact SVG sizes. Temporary viewer
+  on `:8013` stays up.
+- Step 7 (updated Library mockup approval gate): complete. User replied
+  `Approved` on 2026-11-20. UI build may start. Scope footer does not ship;
+  TV-only behavior stays in routes/data and placeholder state.
+- Step 8 (UI build): complete. Built approved UI screens with placeholder data:
+  Library, Show Detail, Episode Review, Settings, Updates, Activity, Log. Library
+  defaults to `Candidates`; dropdown controls `Candidates`, `All`, `Hidden`.
+  Candidate icon uses gray/yellow/green overlapping frames. Eye action hides;
+  hidden view uses red eye-off unhide. Show detail uses compact episode rows.
+  Episode review keeps right-hand panel, seven `-6s` to `+6s` frames, larger
+  selected frame, `<<` / `>>`, and both back actions. Settings stays a UI shell
+  with Plex OAuth, Updates, Activity, and Log. Routes and mock data are TV only.
+  Final UI omits mockup-only scope footer. `make build` passed: `npm ci` +
+  `tsc && vite build`; `dist/assets/index-DXXZ4dEz.css` 14.38 kB,
+  `dist/assets/index-wPMSnV_6.js` 201.40 kB. `npm audit` reported 4 nonblocking
+  vulnerabilities. No backend, TMDB, Plex OAuth, Curatarr wiring, or Phase 3.
+- Step 9 (acceptance): complete. `make test` passed: 29 passed, 1 warning in
+  7.05s. Warning is Starlette `anyio.abc.BlockingPortal` deprecation in
+  `tests/test_api_flow.py::test_scan_creates_awaiting_review_job`.
+  `make verify-sandbox` passed: `verify-sandbox: OK` on `:8011`/`:8012`.
+  Matrix checks passed: `SCAN_DB_OK files=2 jobs=1`, `GUARD_MATRIX_OK cases=12`,
+  `SESSION_OWNERSHIP_OK`, `OBSERVER_OK path=/media`, `WATCHDOG_SCAN_OK id=5`.
+  Prod `:8010` untouched. No promotion. Docs synced. Local commit only. No push.
+
 ## Repository layout (as captured)
 
 ```

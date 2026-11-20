@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620">
+  <style>
+    .bg{fill:#0d0d0d}.panel{fill:#1a1a1a}.surface{fill:#222}.line{stroke:#333;stroke-width:1}
+    .text{fill:#e0e0e0;font:12px Inter,'Segoe UI',sans-serif}.muted{fill:#999;font:11px Inter,'Segoe UI',sans-serif}
+    .strong{fill:#fff;font:600 14px Inter,'Segoe UI',sans-serif}.title{fill:#fff;font:600 18px Georgia,serif}
+    .icon{fill:#999;font:14px Inter,'Segoe UI',sans-serif}.tiny{fill:#999;font:10px Inter,'Segoe UI',sans-serif}
+    .accent{fill:#2e7d32}.warn{fill:#ff9800}.danger{fill:#c62828}.badge{fill:#222;stroke:#333}
+  </style>
+  <defs>
+    <g id="book-icon" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 2.5c2.2-.7 4.4-.5 6.2.8L10 5.2l1.8-1.9c1.8-1.3 4-1.5 6.2-.8v11.7c-2.2-.7-4.4-.5-6.2.8L10 17l-1.8-1.9c-1.8-1.3-4-1.5-6.2-.8z"/>
+      <path d="M10 5.2V17"/>
+    </g>
+  </defs>
+  <rect width="1200" height="620" class="bg"/>
+  <rect x="0" y="0" width="160" height="620" class="panel"/>
+  <line x1="159.5" x2="159.5" y2="620" class="line"/>
+  <text x="18" y="30" class="icon">☰</text><text x="38" y="30" class="strong">Splitarr</text>
+  <g transform="translate(18,98)" color="#999"><use href="#book-icon"/></g><text x="40" y="110" class="text">Library</text>
+  <text x="20" y="148" class="icon">▶</text><text x="40" y="148" class="text">Review</text>
+  <text x="20" y="186" class="icon">⚙</text><text x="40" y="186" class="text">Settings</text>
+  <text x="40" y="212" class="muted">Plex OAuth</text>
+  <rect x="30" y="224" width="120" height="22" rx="4" class="surface"/>
+  <text x="40" y="239" class="muted">Updates</text>
+  <text x="40" y="266" class="muted">Activity</text>
+  <text x="40" y="288" class="muted">Log</text>
+  <text x="18" y="560" class="muted">TV only</text>
+
+  <text x="184" y="34" class="title">Updates</text>
+  <text x="266" y="34" class="muted">Static update shell · placeholder data</text>
+
+  <rect x="184" y="52" width="760" height="104" rx="8" class="panel"/>
+  <text x="204" y="80" class="icon">↻</text><text x="228" y="80" class="strong">Current version</text>
+  <text x="204" y="106" class="muted">0.1.0-placeholder</text>
+  <rect x="204" y="120" width="150" height="28" rx="4" class="accent"/>
+  <text x="224" y="139" class="strong">Check for updates</text>
+  <rect x="796" y="68" width="126" height="24" rx="4" class="badge"/>
+  <text x="810" y="84" class="muted">Idle (placeholder)</text>
+
+  <rect x="964" y="52" width="212" height="104" rx="8" class="panel"/>
+  <text x="984" y="80" class="icon">ⓘ</text><text x="1008" y="80" class="strong">Scope</text>
+  <text x="984" y="104" class="muted">No update service.</text>
+  <text x="984" y="122" class="muted">No network calls.</text>
+  <text x="984" y="140" class="muted">UI shell only.</text>
+
+  <rect x="184" y="176" width="992" height="292" rx="8" class="panel"/>
+  <text x="204" y="204" class="icon">▤</text><text x="228" y="204" class="strong">Release notes</text>
+  <text x="1080" y="204" class="muted">Placeholder list</text>
+  <line x1="184" y1="216.5" x2="1176" y2="216.5" class="line"/>
+
+  <rect x="196" y="228" width="968" height="60" rx="6" class="surface"/>
+  <text x="212" y="252" class="accent">●</text><text x="232" y="252" class="strong">v0.2.0-placeholder</text>
+  <text x="232" y="272" class="muted">Library poster grid, hidden filter, show detail, episode review shells.</text>
+  <text x="1100" y="252" class="warn">New</text>
+
+  <rect x="196" y="298" width="968" height="60" rx="6" class="surface"/>
+  <text x="212" y="322" class="accent">●</text><text x="232" y="322" class="strong">v0.1.0-placeholder</text>
+  <text x="232" y="342" class="muted">Phase 1 split pipeline and sandbox verification harness.</text>
+  <text x="1090" y="322" class="muted">Current</text>
+
+  <rect x="196" y="368" width="968" height="60" rx="6" class="surface"/>
+  <text x="212" y="392" class="muted">●</text><text x="232" y="392" class="text">v0.0.0-placeholder</text>
+  <text x="232" y="412" class="muted">Earlier shell. Release note content is static.</text>
+
+  <text x="204" y="452" class="tiny">Buttons and rows are presentational only. No install flow in this pass.</text>
+
+  <rect x="184" y="488" width="992" height="62" rx="8" class="panel"/>
+  <text x="204" y="514" class="icon">✓</text><text x="224" y="514" class="text">Last check</text>
+  <text x="416" y="514" class="muted">never (placeholder)</text>
+  <text x="204" y="534" class="icon">◷</text><text x="224" y="534" class="text">Check schedule</text>
+  <text x="416" y="534" class="muted">manual only (placeholder)</text>
+
+  <rect x="160" y="574" width="1040" height="46" class="panel"/>
+  <line x1="160" y1="573.5" x2="1200" y2="573.5" class="line"/>
+  <g transform="translate(182,590)" color="#999"><use href="#book-icon"/></g><text x="204" y="602" class="muted">TV Library</text>
+  <text x="292" y="602" class="icon">↻</text><text x="312" y="602" class="muted">Scan</text>
+  <text x="1080" y="602" class="icon">●</text><text x="1098" y="602" class="muted">idle</text>
+</svg>
