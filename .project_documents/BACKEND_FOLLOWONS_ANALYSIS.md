@@ -2,7 +2,8 @@
 
 Date: 2026-11-20
 
-Status: analysis complete. No implementation started. Explicit go-ahead required.
+Status: analysis complete. Runtime heuristic slice approved. Decisions recorded below.
+Implementation pending. No other follow-on slice approved.
 
 User sequence: proceed with backend follow-ons, document first if needed, ask
 before implementation, then ask separately about promotion.
@@ -88,11 +89,27 @@ Flag files whose probed duration is much longer than expected for one episode.
   `duration_seconds`.
 - Detail API test: episode response reports aggregated flag.
 
-### Decisions needed
+### Approved decisions (2026-11-20)
 
-1. Keep multiplier `1.5` and add `5` minute minimum delta?
-2. Probe every library file, or only files with TMDB runtime?
-3. Store threshold in settings/env, or keep it as a documented constant?
+- First follow-on slice: runtime heuristic only.
+- Slice scope: backend and API only. No show or season override UI in this slice.
+- Flag rule: actual duration is more than `1.5 × TMDB runtime` and at least
+  `5` minutes longer.
+- Probe scope: probe only files linked to an episode with TMDB runtime. Skip
+  files that cannot be compared.
+- Global threshold lives in settings. Suggested keys: `runtime_multiplier` and
+  `runtime_min_delta_minutes`.
+- Per-show override lives on `Series` as nullable `runtime_multiplier` and
+  `runtime_min_delta_minutes`.
+- Per-season override lives on `Season` as nullable `runtime_multiplier` and
+  `runtime_min_delta_minutes`.
+- Each level may override both fields.
+- Inheritance: season override wins; otherwise show override wins; otherwise
+  global settings apply. Clearing an override returns to the parent value.
+- Expose the effective threshold and `potential_double` in library show/detail
+  API responses.
+- Out of scope: per-episode actions, scoped scans, Plex/Curatarr, Phase 3,
+  promotion, push.
 
 ## Follow-on 2 — per-episode actions
 

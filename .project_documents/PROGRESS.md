@@ -171,6 +171,16 @@ Work stays local. No push.
   exact `Approve as is` semantics and override rules; scoped-scan `library_id`,
   one-active-scan scope, and progress endpoint reuse; Plex/Curatarr ownership
   and path mapping. No backend implementation, no promotion, no push.
+- Step 18 (runtime heuristic decisions): complete. User chose runtime heuristic
+  as the first backend follow-on, backend and API only. Decisions recorded in
+  `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md`: flag when actual duration
+  is more than `1.5 × TMDB runtime` and at least `5` minutes longer; probe only
+  files linked to an episode with TMDB runtime; global settings hold default
+  multiplier and minimum delta; nullable per-show and per-season overrides hold
+  both fields; inheritance is season > show > global; clearing an override
+  returns to parent. Implementation pending. No override UI. Per-episode
+  actions, scoped scans, Plex/Curatarr, Phase 3, promotion, and push stay out
+  of scope.
 
 ## Repository layout (as captured)
 
