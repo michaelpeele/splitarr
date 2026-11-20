@@ -66,7 +66,7 @@ produces two renamed `.mkv` outputs in the configured output folder.
 - [ ] Scan buttons per episode/season/show
 - [x] Background library scan jobs with progress updates (local commit `b6bc5d5`)
 - [x] File metadata cache (raw TMDB JSON retained; parsed-field backfill)
-- [ ] Potential double-episode flagging via runtime heuristic
+- [x] Potential double-episode flagging via runtime heuristic (local commit `483f487`)
 
 UI-only Phase 2 pass completed 2026-11-20 in commit `7b89c45`: Library, Show
 Detail, Episode Review, Settings, Updates, Activity, and Log were placeholder
@@ -75,10 +75,12 @@ deep links, and served bundle hash verified. Backend core metadata + scan was
 added locally in commit `b6bc5d5`: env-only `TMDB_KEY`, include-only libraries,
 raw TMDB JSON caching, library/show APIs, and two-phase hide with Sync. UI wiring
 to those APIs is complete locally and not promoted. Prod still serves the
-placeholder-screen UI. Backend follow-ons are documented in
+placeholder-screen UI. Runtime double-episode heuristic was added locally in
+`483f487` with global defaults and per-show/per-season overrides; it is not
+promoted. Other backend follow-ons are documented in
 `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` and await explicit go-ahead.
-Runtime double-episode heuristic, per-episode actions, scoped scans, Plex OAuth,
-Curatarr backend wiring, and Phase 3 stay out of scope for this slice.
+Per-episode actions, scoped scans, Plex OAuth, Curatarr backend wiring, and
+Phase 3 stay out of scope for this slice.
 
 ## Phase 3 — Learning, Automation & Repair
 

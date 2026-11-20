@@ -67,12 +67,14 @@ the Pre-Promotion Safety Gate and sandbox checks. Approved mockups live in
 Backend core metadata + scan exists locally in commit `b6bc5d5` and is not
 promoted. It uses optional `TMDB_KEY`, include-only libraries, raw TMDB JSON
 caching, library/show APIs, and two-phase hide with Sync. UI wiring to those
-APIs is complete locally and not promoted. Runtime double-episode flagging and
-per-episode actions remain pending.
+APIs is complete locally and not promoted. Runtime double-episode flagging was
+added locally in `483f487` with global defaults and per-show/per-season
+overrides; it is not promoted. Per-episode actions remain pending.
 
 ## Roadmap
 
 - [x] TMDB backend metadata integration (local; UI wired)
+- [x] Runtime double-episode flagging (local; not promoted)
 - [ ] Per-show learning + auto-split profiles
 - [ ] Sonarr/Plex API integration
 - [ ] Episode history/lineage view

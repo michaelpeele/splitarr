@@ -89,7 +89,8 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
 - Backend follow-ons are documented in
   `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md`: runtime double-episode
   heuristic, per-episode actions, scoped scans, and separate Plex/Curatarr
-  design. Await explicit go-ahead before implementation.
+  design. Runtime heuristic implemented locally in `483f487`; others await
+  explicit go-ahead.
 
 ## Phase 2 UI wiring (local, 2026-11-20)
 - Approved UI wired to local backend library/root/show/scan and split-review
@@ -104,11 +105,20 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
   on `:8011`/`:8012`. Reviewer findings resolved. Prod `:8010` still serves the
   promoted placeholder-screen UI. UI wiring is local and not promoted. No push.
 
+## Phase 2 runtime heuristic (local, 2026-11-20)
+- Runtime double-episode heuristic added locally in `483f487`, backend/API only.
+- Flag rule: duration > `1.5 × TMDB runtime` and at least `5` minutes longer.
+- Global settings hold default multiplier and minimum delta. Per-show and
+  per-season overrides inherit season > show > global; no override UI yet.
+- Library scan probes only files linked to an episode with TMDB runtime.
+- `make test` passed 72 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
+  Prod `:8010` unchanged and not promoted. No push.
+
 ## Next Steps (in order)
-1. Decide next major step: promote backend metadata + scan and UI wiring behind
-   a new Safety Gate, implement documented backend follow-ons, or do another UI
-   pass. Requires user decision. Backend follow-on analysis is complete; code
-   still waits for explicit go-ahead.
+1. Decide next major step: promote local backend, UI wiring, and runtime heuristic
+   behind a new Safety Gate, implement remaining documented backend follow-ons,
+   or do another UI pass. Requires user decision. Remaining follow-on code waits
+   for explicit go-ahead.
 2. Per-show automation remains deferred to Phase 3.
 3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.

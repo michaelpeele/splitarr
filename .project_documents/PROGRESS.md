@@ -178,9 +178,19 @@ Work stays local. No push.
   files linked to an episode with TMDB runtime; global settings hold default
   multiplier and minimum delta; nullable per-show and per-season overrides hold
   both fields; inheritance is season > show > global; clearing an override
-  returns to parent. Implementation pending. No override UI. Per-episode
-  actions, scoped scans, Plex/Curatarr, Phase 3, promotion, and push stay out
-  of scope.
+  returns to parent. No override UI. Per-episode actions, scoped scans,
+  Plex/Curatarr, Phase 3, promotion, and push stay out of scope.
+- Step 19 (runtime heuristic implementation): complete. Implemented in local
+  commit `483f487`. Added pure heuristic, global settings defaults, nullable
+  per-show and per-season overrides, threshold APIs, and library-scan probing
+  for files linked to TMDB runtime. APIs expose effective thresholds and
+  `potential_double`. Reviewer findings fixed before commit: changed-file cache
+  invalidation, failed-probe flag clearing, cancellation and heartbeat during
+  probe loop, and orphan-season threshold responses. Added tests for changed-file
+  re-probe, failed probe, stop during probe, inheritance recomputation on rescan,
+  and orphan seasons. `make test` passed 72 tests, 1 Starlette deprecation
+  warning. `make verify-sandbox` OK on `:8011`/`:8012`. No UI changes, no prod
+  changes, no promotion, no push.
 
 ## Repository layout (as captured)
 

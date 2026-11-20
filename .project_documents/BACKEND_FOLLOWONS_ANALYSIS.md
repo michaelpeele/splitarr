@@ -2,8 +2,8 @@
 
 Date: 2026-11-20
 
-Status: analysis complete. Runtime heuristic slice approved. Decisions recorded below.
-Implementation pending. No other follow-on slice approved.
+Status: analysis complete. Runtime heuristic slice approved and implemented
+locally in `483f487`. No other follow-on slice approved.
 
 User sequence: proceed with backend follow-ons, document first if needed, ask
 before implementation, then ask separately about promotion.
@@ -12,10 +12,11 @@ before implementation, then ask separately about promotion.
 
 - Local backend core metadata + scan: commit `b6bc5d5`.
 - Local UI wiring to that backend: commit `8c38f05`.
+- Local runtime double-episode heuristic: commit `483f487`.
 - Prod `:8010` still serves the promoted placeholder-screen UI from `7b89c45`.
-- Local backend + UI wiring are not promoted.
-- `make test` passed 50 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
-- No push. Prod untouched by backend and UI wiring work.
+- Local backend, UI wiring, and runtime heuristic are not promoted.
+- `make test` passed 72 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
+- No push. Prod untouched by backend, UI wiring, or runtime heuristic work.
 
 ## Source of remaining scope
 
