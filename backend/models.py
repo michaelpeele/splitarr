@@ -1,0 +1,173 @@
+from sqlalchemy import (
+    Column, Integer, String, Float, Text,
+    Boolean, DateTime, ForeignKey, JSON
+)
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+from database import Base
+
+
+class Setting(Base):
+    __tablename__ = "settings"
+    key = Column(String, primary_key=True)
+    value = Column(Text, default="{}")  # JSON-encoded
+
+
+class WatchedFolder(Base):
+    __tablename__ = "watched_folders"
+    id = Column(Integer, primary_key=True)
+    path = Column(String, unique=True, nullable=False)
+    recursive = Column(Boolean, default=True)
+    enabled = Column(Boolean, default=True)
+
+
+class Series(Base):
+    __tablename__ = "series"
+    id = Column(Integer, primary_key=True)
+    tmdb_id = Column(Integer, nullable=True)
+    title = Column(String)
+    overview = Column(Text, nullable=True)
+    poster_path = Column(String, nullable=True)
+    backdrop_path = Column(String, nullable=True)
+    first_air_date = Column(String, nullable=True)
+    vote_average = Column(Float, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    seasons = relationship("Season", back_populates="series", cascade="all, delete-orphan")
+    profile = relationship("ShowProfile", back_populates="series", uselist=False)
+
+
+class Season(Base):
+    __tablename__ = "seasons"
+    id = Column(Integer, primary_key=True)
+    series_id = Column(Integer, ForeignKey("series.id"), nullable=False)
+    season_number = Column(Integer)
+    tmdb_id = Column(Integer, nullable=True)
+
+    series = relationship("Series", back_populates="seasons")
+    episodes = relationship("Episode", back_populates="season", cascade="all, delete-orphan")
+
+
+class Episode(Base):
+    __tablename__ = "episodes"
+    id = Column(Integer, primary_key=True)
+    season_id = Column(Integer, ForeignKey("seasons.id"), nullable=False)
+    episode_number = Column(Integer)
+    tmdb_id = Column(Integer, nullable=True)
+    title = Column(String, nullable=True)
+    overview = Column(Text, nullable=True)
+    runtime_minutes = Column(Integer, nullable=True)
+    air_date = Column(String, nullable=True)
+
+    season = relationship("Season", back_populates="episodes")
+    files = relationship("EpisodeFile", back_populates="episode", cascade="all, delete-orphan")
+
+
+class EpisodeFile(Base):
+    __tablename__ = "episode_files"
+    id = Column(Integer, primary_key=True)
+    episode_id = Column(Integer, ForeignKey("episodes.id"), nullable=True)
+    file_path = Column(String, unique=True, nullable=False)
+    file_size = Column(Integer, nullable=True)
+    duration_seconds = Column(Float, nullable=True)
+    mtime = Column(Float, nullable=True)
+    last_probed_at = Column(DateTime, nullable=True)
+    is_split = Column(Boolean, default=False)
+    potential_double = Column(Boolean, default=False)
+
+    episode = relationship("Episode", back_populates="files")
+    split_jobs = relationship("SplitJob", back_populates="episode_file", cascade="all, delete-orphan")
+
+
+class SplitJob(Base):
+    __tablename__ = "split_jobs"
+    id = Column(Integer, primary_key=True)
+    source_path = Column(String)
+    original_filename = Column(String)
+    episode_file_id = Column(Integer, ForeignKey("episode_files.id"), nullable=True)
+    status = Column(String, default="pending")
+    # pending | analyzing | awaiting_review | processing | completed | failed | cancelled
+    expected_episodes = Column(Integer, default=2)
+    detection_method = Column(String, default="blackframe")
+    split_points_json = Column(Text, default="[]")
+    approved_points_json = Column(Text, default="[]")
+    selected_point = Column(Float, nullable=True)
+    error_message = Column(Text, nullable=True)
+    parent_job_id = Column(Integer, nullable=True)
+    assigned_worker_id = Column(Integer, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+    episode_file = relationship("EpisodeFile", back_populates="split_jobs")
+    media_files = relationship("MediaFile", back_populates="split_job", cascade="all, delete-orphan")
+
+
+class MediaFile(Base):
+    __tablename__ = "media_files"
+    id = Column(Integer, primary_key=True)
+    split_job_id = Column(Integer, ForeignKey("split_jobs.id"), nullable=True)
+    episode_file_id = Column(Integer, ForeignKey("episode_files.id"), nullable=True)
+    final_path = Column(String)
+    series_title = Column(String, nullable=True)
+    season = Column(String, nullable=True)
+    episode_numbers = Column(String, nullable=True)
+    file_size = Column(Integer, nullable=True)
+    duration_seconds = Column(Float, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    split_job = relationship("SplitJob", back_populates="media_files")
+
+
+class ShowProfile(Base):
+    __tablename__ = "show_profiles"
+    id = Column(Integer, primary_key=True)
+    series_id = Column(Integer, ForeignKey("series.id"), nullable=False)
+    auto_split_enabled = Column(Integer, default=0)  # -1=never, 0=use global, 1=always
+    preference = Column(String, default="review_first")  # split_always | split_never | review_first
+    median_fraction = Column(Float, nullable=True)
+    fraction_count = Column(Integer, default=0)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())
+
+    series = relationship("Series", back_populates="profile")
+    history = relationship("SplitPointHistory", back_populates="show_profile", cascade="all, delete-orphan")
+
+
+class SplitPointHistory(Base):
+    __tablename__ = "split_point_history"
+    id = Column(Integer, primary_key=True)
+    show_profile_id = Column(Integer, ForeignKey("show_profiles.id"), nullable=False)
+    split_job_id = Column(Integer, ForeignKey("split_jobs.id"), nullable=True)
+    selected_time = Column(Float)
+    total_duration = Column(Float)
+    fraction = Column(Float)
+    method = Column(String)
+    was_correct = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    show_profile = relationship("ShowProfile", back_populates="history")
+
+
+class WorkerNode(Base):
+    __tablename__ = "worker_nodes"
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+    hostname = Column(String)
+    port = Column(Integer, default=8001)
+    status = Column(String, default="offline")
+    last_heartbeat = Column(DateTime, nullable=True)
+    max_concurrent_jobs = Column(Integer, default=1)
+
+
+class ScanTask(Base):
+    __tablename__ = "scan_tasks"
+    id = Column(Integer, primary_key=True)
+    scope = Column(String)  # episode | season | show | folder
+    scope_id = Column(Integer, nullable=True)
+    status = Column(String, default="pending")  # pending | running | completed | failed | cancelled
+    total_files = Column(Integer, default=0)
+    processed_files = Column(Integer, default=0)
+    current_file = Column(String, nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, onupdate=func.now())

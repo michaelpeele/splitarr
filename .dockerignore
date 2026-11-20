@@ -1,0 +1,22 @@
+# Runtime / state dirs — never part of the image build context.
+data/
+data-dev/
+output/
+.test-output/
+tailscale-data/
+
+# Test media (large files; not needed to build the image).
+.test-media/
+
+# Secrets + local env.
+.env
+
+# Planning docs + VCS + caches.
+.project_documents/
+.git/
+.gitignore
+.pytest_cache/
+__pycache__/
+
+# Node deps are installed inside the build stage, not copied from host.
+frontend/node_modules/

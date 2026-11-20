@@ -1,0 +1,39 @@
+# Local config & sensitive keys
+.env
+.env.*
+!.env.example
+tailscale-data/
+
+# Databases and local backups
+*.db
+*.db-shm
+*.db-wal
+.backup/
+
+# Local runtime and test artifacts
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+data/
+data-dev/
+.test-media/
+.test-output/
+output/*
+!output/.gitkeep
+logs/
+state/
+
+# Build artifacts
+node_modules/
+dist/
+**/bin/
+**/obj/
+*.tsbuildinfo
+*.bak.*
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/
+*.user

@@ -1,0 +1,31 @@
+# Splitarr — local/sandbox compose
+# --------------------------------
+# No Tailscale. Publishes http://localhost:8000 for testing.
+# The test media is mounted read-only; split outputs go to ./.test-output.
+#
+#   docker compose -f docker-compose.dev.yml up --build -d
+#   docker compose -f docker-compose.dev.yml logs -f
+
+name: splitarr-dev
+
+services:
+  splitarr-sandbox:
+    build: .
+    container_name: splitarr-sandbox
+    user: "1000:1000"
+    ports:
+      - "8010:8000"
+    volumes:
+      - ./data-dev:/app/data
+      - ./.test-media:/media:ro
+      - ./.test-output:/output:rw
+    environment:
+      - DATA_DIR=/app/data
+      - OUTPUT_DIR=/output
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
