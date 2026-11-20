@@ -77,4 +77,4 @@ via trap. Latest run passed: `verify-sandbox: OK`.
 The Pre-Promotion Safety Gate (plan §6) must be executed before any production
 change: `backup.sh` + `restore.sh`, inventory, dry-run verification. Latest
 gate folder:
-`/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_034527-splitarr-promo/`.
+`/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/`.

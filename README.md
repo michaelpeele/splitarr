@@ -64,23 +64,19 @@ The Phase 2 UI-first TV library pass was promoted to `:8010` on 2026-11-20 after
 the Pre-Promotion Safety Gate and sandbox checks. Approved mockups live in
 `.project_documents/mockups/`.
 
-Backend core metadata + scan exists locally in commit `b6bc5d5` and is not
-promoted. It uses optional `TMDB_KEY`, include-only libraries, raw TMDB JSON
-caching, library/show APIs, and two-phase hide with Sync. UI wiring to those
-APIs is complete locally and not promoted. Runtime double-episode flagging was
-added locally in `483f487` with global defaults and per-show/per-season
-overrides. Per-episode action APIs were added locally in `fe23a6f`; per-episode
-UI action wiring is complete locally. Scoped scan APIs and UI buttons for one
-show, season, or episode were added locally with a required `library_id`, clear
-409/422/404/400 messages, and the shared one-active-scan guard. None of this
-local work is promoted.
+Backend core metadata + scan from `b6bc5d5`, UI wiring from `8c38f05`, runtime
+double-episode flagging from `483f487`, per-episode action APIs from `fe23a6f`,
+and scoped scan APIs + UI buttons from `1948b87` are promoted to `:8010`. The
+scoped scan controls require an explicit `library_id`, show clear
+409/422/404/400 messages, and reuse the shared one-active-scan guard. Plex
+OAuth, Curatarr integration, and Phase 3 learning stay out of scope.
 
 ## Roadmap
 
-- [x] TMDB backend metadata integration (local; UI wired)
-- [x] Runtime double-episode flagging (local; not promoted)
-- [x] Per-episode review APIs and UI wiring (local; not promoted)
-- [x] Scoped scan APIs + UI buttons for show/season/episode (local; not promoted)
+- [x] TMDB backend metadata integration (promoted 2026-11-20; UI wired)
+- [x] Runtime double-episode flagging (promoted 2026-11-20)
+- [x] Per-episode review APIs and UI wiring (promoted 2026-11-20)
+- [x] Scoped scan APIs + UI buttons for show/season/episode (promoted 2026-11-20)
 - [ ] Per-show learning + auto-split profiles
 - [ ] Sonarr/Plex API integration
 - [ ] Episode history/lineage view

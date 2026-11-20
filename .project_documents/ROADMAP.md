@@ -59,34 +59,26 @@ produces two renamed `.mkv` outputs in the configured output folder.
 - [x] Show filter UI: `Candidates` default / `All` / `Hidden` with unhide
 - [x] Per-show hide UI for TV shows
 - [x] Episode list with runtime flags and per-episode "Approve as is"
-      (backend API local `fe23a6f`; per-episode UI action wiring complete locally,
-      local only, not promoted)
+      (backend API `fe23a6f`; per-episode UI wiring promoted 2026-11-20)
 - [x] Episode review UI: frame thumbnails, larger selected frame, `<<` / `>>`
       navigation, and `<-` back to episode list
 - [x] Override action from the frame/thumbnail view
-      (backend API local `fe23a6f`; per-episode UI action wiring complete locally,
-      local only, not promoted)
-- [x] Scan UI for one episode/season/show (backend + UI local, not promoted)
-- [x] Background library scan jobs with progress updates (local commit `b6bc5d5`)
+      (backend API `fe23a6f`; per-episode UI wiring promoted 2026-11-20)
+- [x] Scan UI for one episode/season/show (backend + UI, promoted 2026-11-20)
+- [x] Background library scan jobs with progress updates (commit `b6bc5d5`)
 - [x] File metadata cache (raw TMDB JSON retained; parsed-field backfill)
-- [x] Potential double-episode flagging via runtime heuristic (local commit `483f487`)
+- [x] Potential double-episode flagging via runtime heuristic (commit `483f487`)
 
 UI-only Phase 2 pass completed 2026-11-20 in commit `7b89c45`: Library, Show
 Detail, Episode Review, Settings, Updates, Activity, and Log were placeholder
-screens. It was promoted to prod after Safety Gate; LAN, tailnet HTTPS, Funnel,
-deep links, and served bundle hash verified. Backend core metadata + scan was
-added locally in commit `b6bc5d5`: env-only `TMDB_KEY`, include-only libraries,
-raw TMDB JSON caching, library/show APIs, and two-phase hide with Sync. UI wiring
-to those APIs is complete locally and not promoted. Prod still serves the
-placeholder-screen UI. Runtime double-episode heuristic was added locally in
-`483f487` with global defaults and per-show/per-season overrides; it is not
-promoted. Per-episode action APIs were added locally in `fe23a6f`; per-episode
-UI action wiring is complete locally and not promoted. Scoped scan APIs and
-their UI buttons are complete locally: explicit `library_id`, one global
-active scan, and shared progress/stop. Plex OAuth, Curatarr backend wiring, and
-Phase 3 stay out of scope. The remaining Plex/Curatarr design pass is documented
-in `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` and awaits explicit
-go-ahead.
+screens. Backend core metadata + scan, UI wiring, runtime heuristic, per-episode
+APIs/UI, scoped scan APIs, and scoped scan UI were promoted to prod `:8010` in
+commit `1948b87` after a user-approved Safety Gate. LAN, tailnet HTTPS, Funnel,
+and served bundle hash verified. Scoped scan controls use explicit `library_id`,
+one global active scan, and shared progress/stop. Plex OAuth, Curatarr backend
+wiring, and Phase 3 stay out of scope. The remaining Plex/Curatarr design pass
+is documented in `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` and awaits
+explicit go-ahead.
 
 ## Phase 3 — Learning, Automation & Repair
 

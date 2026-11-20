@@ -2,25 +2,25 @@
 
 Date: 2026-11-20
 
-Status: analysis complete. Runtime heuristic slice implemented locally in
-`483f487`. Per-episode action APIs implemented locally in `fe23a6f`. UI action
-wiring, scoped scan APIs, and scoped scan buttons are implemented locally.
-Plex/Curatarr awaits a separate decision.
+Status: analysis complete. Runtime heuristic slice, per-episode action APIs,
+UI action wiring, scoped scan APIs, and scoped scan buttons are promoted to
+prod `:8010` as of `1948b87`. Plex/Curatarr awaits a separate decision.
 
 User sequence: proceed with backend follow-ons, document first if needed, ask
 before implementation, then ask separately about promotion.
 
 ## Current state
 
-- Local backend core metadata + scan: commit `b6bc5d5`.
-- Local UI wiring to that backend: commit `8c38f05`.
-- Local runtime double-episode heuristic: commit `483f487`.
-- Prod `:8010` still serves the promoted placeholder-screen UI from `7b89c45`.
-- Local backend, UI wiring, and runtime heuristic are not promoted.
-- Scoped scan UI buttons are wired locally with an explicit `library_id`.
-- `make test` passed 72 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
-- No push. Prod untouched by backend, UI wiring, runtime heuristic, or scoped
-  scan work.
+- Backend core metadata + scan: commit `b6bc5d5`.
+- UI wiring to that backend: commit `8c38f05`.
+- Runtime double-episode heuristic: commit `483f487`.
+- Per-episode action APIs: commit `fe23a6f`.
+- Scoped scan APIs + UI buttons: commit `1948b87`.
+- All above slices are promoted to prod `:8010` after a user-approved Safety Gate.
+- Scoped scan UI buttons use an explicit `library_id`; no inference.
+- `make test` passed 89 tests with 1 warning. `make verify-sandbox` passed on
+  `:8011`/`:8012`. Prod health and served bundle hash verified.
+- No push.
 
 ## Source of remaining scope
 

@@ -541,3 +541,17 @@ Source: handoff review plus documented next-step plan.
   `make build` passed with bundle `dist/assets/index-DgfBCGrC.js`. `make test`
   passed 89 tests with 1 warning. `make verify-sandbox` passed on `:8011`/`:8012`
   with `verify-sandbox: OK`. Prod `:8010` untouched. No push.
+- Step 35 (Safety Gate and promotion): complete. User approved promotion of
+  `1948b87` to prod `:8010`. Fresh gate folder:
+  `/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/`.
+  `backup.sh` passed. `sha256sum -c manifest.sha256` passed. `restore.sh` dry run
+  copied the archive to `/tmp/opencode/splitarr-restore-test-scoped-ui`; `diff -qr`
+  was clean. Inventory recorded HEAD `1948b87`, clean tree, LAN health
+  `{"status":"ok"}`, running containers, no-interpolate compose, output ownership,
+  and Funnel URL. `docker compose up -d --build` rebuilt `splitarr-splitarr:latest`,
+  recreated `splitarr`, and kept `ts-splitarr` running. `splitarr` reached
+  `healthy`. LAN and tailnet `/api/health` returned `{"status":"ok"}`. Funnel still
+  proxies `/` to `http://127.0.0.1:8000`. Served bundle
+  `assets/index-DgfBCGrC.js` matched container SHA-256
+  `655c5a7c07567329b42875e41dee8e514a47888b8eddbf96d4e5877c3fa619a2`. Docs
+  synced. No push.
