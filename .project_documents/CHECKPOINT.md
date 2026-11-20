@@ -86,8 +86,10 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
 - `make test` passed 50 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
   Prod `:8010` was not changed or promoted. No UI changes in backend commit.
   No push.
-- Backend follow-ons remain: runtime double-episode heuristic, per-episode
-  actions, and Plex/Curatarr integration.
+- Backend follow-ons are documented in
+  `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md`: runtime double-episode
+  heuristic, per-episode actions, scoped scans, and separate Plex/Curatarr
+  design. Await explicit go-ahead before implementation.
 
 ## Phase 2 UI wiring (local, 2026-11-20)
 - Approved UI wired to local backend library/root/show/scan and split-review
@@ -104,8 +106,9 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
 
 ## Next Steps (in order)
 1. Decide next major step: promote backend metadata + scan and UI wiring behind
-   a new Safety Gate, continue backend follow-ons, or do another UI pass.
-   Requires user decision.
+   a new Safety Gate, implement documented backend follow-ons, or do another UI
+   pass. Requires user decision. Backend follow-on analysis is complete; code
+   still waits for explicit go-ahead.
 2. Per-show automation remains deferred to Phase 3.
 3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.

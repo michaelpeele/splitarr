@@ -75,9 +75,10 @@ deep links, and served bundle hash verified. Backend core metadata + scan was
 added locally in commit `b6bc5d5`: env-only `TMDB_KEY`, include-only libraries,
 raw TMDB JSON caching, library/show APIs, and two-phase hide with Sync. UI wiring
 to those APIs is complete locally and not promoted. Prod still serves the
-placeholder-screen UI. Runtime double-episode heuristic, per-episode actions,
-Plex OAuth, Curatarr backend wiring, and Phase 3 stay out of scope for this
-slice.
+placeholder-screen UI. Backend follow-ons are documented in
+`.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` and await explicit go-ahead.
+Runtime double-episode heuristic, per-episode actions, scoped scans, Plex OAuth,
+Curatarr backend wiring, and Phase 3 stay out of scope for this slice.
 
 ## Phase 3 — Learning, Automation & Repair
 

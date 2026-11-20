@@ -15,6 +15,8 @@ Every document here follows the same rules:
 
 | File | Purpose |
 |------|---------|
+| `BACKEND_CORE_METADATA_SCAN_ANALYSIS.md` | Decisions and design for core backend metadata + scan |
+| `BACKEND_FOLLOWONS_ANALYSIS.md` | Analysis, decisions, and plan for backend follow-ons |
 | `CHECKPOINT.md` | Latest session state + next steps (updated each session) |
 | `DESIGN.md` | High-level architecture, components, key decisions |
 | `TECHNICAL.md` | Implementation details — code layout, endpoints, data model, deploy |

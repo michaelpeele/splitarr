@@ -160,6 +160,17 @@ Work stays local. No push.
   `index-CvoGYb_a.css` 17.46 kB. `make test` passed 50 tests, 1 Starlette
   deprecation warning. `make verify-sandbox` OK on `:8011`/`:8012`. Prod
   `:8010` untouched. No backend changes, no prod promotion, no push.
+- Step 17 (backend follow-on analysis): complete. User said `Proceed` after UI
+  wiring closeout. Backend follow-ons were documented first, as requested.
+  Created `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` covering runtime
+  double-episode flagging, per-episode actions, scoped episode/season/show scans,
+  and Plex/Curatarr as a separate later design slice. Analysis records current
+  local state: backend `b6bc5d5`, UI wiring `8c38f05`, `make test` 50 passed,
+  `make verify-sandbox` OK, prod `:8010` still placeholder UI, no push. Open
+  decisions listed before implementation: threshold details and probe scope;
+  exact `Approve as is` semantics and override rules; scoped-scan `library_id`,
+  one-active-scan scope, and progress endpoint reuse; Plex/Curatarr ownership
+  and path mapping. No backend implementation, no promotion, no push.
 
 ## Repository layout (as captured)
 
