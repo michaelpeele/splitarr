@@ -55,7 +55,7 @@ produces two renamed `.mkv` outputs in the configured output folder.
 
 - [x] TMDB API client + metadata storage (backend only, local commit `b6bc5d5`)
 - [x] TV show library UI (poster grid; no movies; anime not yet reviewed)
-- [x] Show detail UI (backdrop, info, seasons; placeholder episodes)
+- [x] Show detail UI (backdrop, info, seasons; backend episode list)
 - [x] Show filter UI: `Candidates` default / `All` / `Hidden` with unhide
 - [x] Per-show hide UI for TV shows
 - [ ] Episode list with runtime flags and per-episode "Approve as is"
@@ -69,14 +69,15 @@ produces two renamed `.mkv` outputs in the configured output folder.
 - [ ] Potential double-episode flagging via runtime heuristic
 
 UI-only Phase 2 pass completed 2026-11-20 in commit `7b89c45`: Library, Show
-Detail, Episode Review, Settings, Updates, Activity, and Log are placeholder
+Detail, Episode Review, Settings, Updates, Activity, and Log were placeholder
 screens. It was promoted to prod after Safety Gate; LAN, tailnet HTTPS, Funnel,
 deep links, and served bundle hash verified. Backend core metadata + scan was
 added locally in commit `b6bc5d5`: env-only `TMDB_KEY`, include-only libraries,
-raw TMDB JSON caching, library/show APIs, and two-phase hide with Sync. Backend
-work is not promoted. Runtime double-episode heuristic, per-episode actions,
-UI wiring, Plex OAuth, Curatarr backend wiring, and Phase 3 stay out of scope
-for this slice.
+raw TMDB JSON caching, library/show APIs, and two-phase hide with Sync. UI wiring
+to those APIs is complete locally and not promoted. Prod still serves the
+placeholder-screen UI. Runtime double-episode heuristic, per-episode actions,
+Plex OAuth, Curatarr backend wiring, and Phase 3 stay out of scope for this
+slice.
 
 ## Phase 3 — Learning, Automation & Repair
 

@@ -1,19 +1,153 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { api, type BackendJob, type ReviewFrame } from '../api/client';
 import Icon from '../components/atoms/Icon';
 import ReviewFrameStrip from '../components/molecules/ReviewFrameStrip';
-import { useMockLibrary } from '../context/MockLibraryContext';
-import { findEpisode } from '../data/mockLibrary';
+import { useLibrary } from '../context/LibraryContext';
+import { findShowEpisode, type Episode, type Show } from '../data/library';
+import { formatTime } from '../utils/format';
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function nearestFrameIndex(frames: ReviewFrame[], center: number | null): number {
+  if (frames.length === 0) return 0
+  if (center === null || !Number.isFinite(center)) {
+    const zero = frames.findIndex((frame) => frame.timestamp === 0)
+    return zero >= 0 ? zero : Math.floor(frames.length / 2)
+  }
+  let best = 0
+  let bestDistance = Math.abs(frames[0].timestamp - center)
+  frames.forEach((frame, index) => {
+    const distance = Math.abs(frame.timestamp - center)
+    if (distance < bestDistance) {
+      best = index
+      bestDistance = distance
+    }
+  })
+  return best
+}
 
 export default function EpisodeReview() {
   const { episodeId } = useParams();
   const navigate = useNavigate();
-  const { shows } = useMockLibrary();
-  const [selected, setSelected] = useState(3);
+  const { shows, loading: libraryLoading, loadShow, error: contextError } = useLibrary();
+  const [found, setFound] = useState<{ show: Show; episode: Episode } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [job, setJob] = useState<BackendJob | null>(null);
+  const [frames, setFrames] = useState<ReviewFrame[]>([]);
+  const [splitPoints, setSplitPoints] = useState<number[]>([]);
+  const [selected, setSelected] = useState(0);
   const [manualTime, setManualTime] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const searchKeyRef = useRef('');
 
-  const found = findEpisode(shows, episodeId || '');
-  if (!found) {
+  useEffect(() => {
+    if (libraryLoading) {
+      setLoading(true)
+      return
+    }
+    const key = `${episodeId ?? ''}|${shows.map((item) => item.id).join(',')}`
+    if (searchKeyRef.current === key) return
+    searchKeyRef.current = key
+
+    let cancelled = false
+    setLoading(true)
+    setNotFound(false)
+    setLoadError('')
+    ;(async () => {
+      try {
+        let match: { show: Show; episode: Episode } | undefined
+        for (const item of shows) {
+          const full = await loadShow(item.id)
+          if (cancelled) return
+          match = findShowEpisode(full ? [full] : [item], episodeId)
+          if (match) break
+        }
+        if (cancelled) return
+        setFound(match ?? null)
+        setNotFound(!match)
+      } catch (err) {
+        if (!cancelled) setLoadError(errorMessage(err))
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [episodeId, libraryLoading, loadShow, shows])
+
+  useEffect(() => {
+    let cancelled = false
+    setJob(null)
+    setFrames([])
+    setSplitPoints([])
+    setSelected(0)
+    setActionError('')
+    const paths = new Set(found?.episode.files.map((file) => file.filePath) ?? [])
+    if (!found || paths.size === 0) return
+
+    ;(async () => {
+      try {
+        const jobs = await api.getQueue()
+        const match = jobs.find(
+          (item) =>
+            typeof item.source_path === 'string' && paths.has(item.source_path),
+        )
+        if (cancelled || !match) return
+        setJob(match)
+
+        let points: number[] = []
+        try {
+          const parsed = JSON.parse(match.split_points_json || '[]')
+          points = Array.isArray(parsed)
+            ? parsed.filter((point): point is number => typeof point === 'number')
+            : []
+        } catch {
+          points = []
+        }
+        setSplitPoints(points)
+
+        const frameRows = await api.getJobFrames(match.id)
+        if (cancelled) return
+        const center = match.selected_point ?? points[0] ?? null
+        setSelected(nearestFrameIndex(frameRows, center))
+        setFrames(frameRows)
+      } catch (err) {
+        if (!cancelled) setActionError(errorMessage(err))
+      }
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [found])
+
+  const runAction = async (jobId: number, action: () => Promise<unknown>) => {
+    setBusy(true)
+    setActionError('')
+    try {
+      await action()
+      const updated = await api.getJob(jobId)
+      setJob(updated)
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading) {
+    return <div className="loading-state panel">Loading episode…</div>
+  }
+
+  if (notFound || !found) {
     return (
       <div className="empty-state">
         <p>Episode not found.</p>
@@ -24,14 +158,57 @@ export default function EpisodeReview() {
     );
   }
 
-  const { show, episode } = found;
-  const seasonEpisodes = show.episodes.filter((item) => item.season === episode.season);
+  const { show, episode } = found
+  const seasonEpisodes = show.episodes.filter(
+    (item) => item.season === episode.season,
+  )
+  const centerTime = job?.selected_point ?? splitPoints[0] ?? null
+  const safeSelected = frames.length
+    ? Math.min(selected, frames.length - 1)
+    : selected
+  const selectedFrame = frames[safeSelected]
+  const frameOffset =
+    selectedFrame && centerTime !== null
+      ? `${selectedFrame.timestamp - centerTime >= 0 ? '+' : ''}${(selectedFrame.timestamp - centerTime).toFixed(1)}s`
+      : 'selected frame'
+  const canReview = job?.status === 'awaiting_review'
+
+  const handleApprove = () => {
+    if (!job || !canReview) return
+    const time = selectedFrame?.timestamp ?? job.selected_point ?? splitPoints[0]
+    if (time === null || time === undefined) {
+      setActionError('No split point available for approval.')
+      return
+    }
+    void runAction(job.id, () => api.approveJob(job.id, time))
+  }
+
+  const handleReject = () => {
+    if (!job || !canReview) return
+    void runAction(job.id, () => api.rejectJob(job.id))
+  }
+
+  const handleManual = () => {
+    if (!job || !canReview) return
+    const time = Number.parseFloat(manualTime)
+    if (!Number.isFinite(time) || time <= 0) {
+      setActionError('Enter a valid time in seconds.')
+      return
+    }
+    void runAction(job.id, () => api.manualSplit(job.id, time))
+  }
 
   return (
     <div className="page">
       <button className="text-button back-button" onClick={() => navigate(`/shows/${show.id}`)}>
         <Icon name="back" /> Back to show
       </button>
+
+      {(loadError || contextError) && (
+        <div className="error-banner" role="alert">
+          <Icon name="close" size={13} /> {loadError || contextError}
+        </div>
+      )}
 
       <div className="review-layout">
         <aside className="review-episodes panel">
@@ -58,51 +235,107 @@ export default function EpisodeReview() {
             <button className="text-button" onClick={() => navigate(`/shows/${show.id}`)}>
               <Icon name="back" /> Back to episode list
             </button>
-            <span className="status-chip warning">Potential double</span>
+            {job ? (
+              <span className={`status-chip ${job.status === 'awaiting_review' ? 'warning' : 'muted-chip'}`}>
+                {job.status.replace('_', ' ')}
+              </span>
+            ) : (
+              <span className="status-chip muted-chip">No review job</span>
+            )}
           </div>
 
           <h2>{episode.code} · Review</h2>
           <p className="muted tiny">
-            {show.title} · {episode.runtime} min · placeholder frame data
+            {show.title} · {episode.runtime || '—'} min ·{' '}
+            {episode.airDate ? `aired ${episode.airDate}` : 'no air date'}
+          </p>
+          {episode.overview && <p className="review-overview muted tiny">{episode.overview}</p>}
+          <p className="review-files muted tiny">
+            {episode.files.length
+              ? episode.files.map((file) => file.filePath).join(' · ')
+              : 'No linked media files'}
           </p>
 
-          <ReviewFrameStrip selected={selected} onSelect={setSelected} />
-
-          <div className="large-frame">
-            <div className="large-frame-inner">
-              <Icon name="candidate" size={34} color="#4caf50" />
-              <strong>Selected frame</strong>
-              <span className="muted tiny">offset +0s</span>
+          {!job && (
+            <div className="review-notice" role="status">
+              <Icon name="candidate" size={14} /> No split review job for this episode
             </div>
-          </div>
+          )}
+          {actionError && (
+            <div className="error-banner" role="alert">
+              <Icon name="close" size={13} /> {actionError}
+            </div>
+          )}
 
-          <div className="review-controls">
-            <button className="ghost" type="button" onClick={() => setSelected(0)}>&lt;&lt;</button>
-            <span className="muted tiny">frame {selected + 1} / 7</span>
-            <button className="ghost" type="button" onClick={() => setSelected(6)}>&gt;&gt;</button>
-          </div>
-
-          <div className="split-summary">
-            <strong>Detected split points</strong>
-            <div className="split-point">00:21:10 · candidate</div>
-            <div className="split-point muted">00:41:30 · rejected</div>
-          </div>
-
-          <div className="manual-row">
-            <label htmlFor="manual-time">Manual time (seconds)</label>
-            <input
-              id="manual-time"
-              type="number"
-              value={manualTime}
-              placeholder="e.g. 690"
-              onChange={(event) => setManualTime(event.target.value)}
+          <div className={job ? '' : 'review-disabled'}>
+            <ReviewFrameStrip
+              selected={safeSelected}
+              onSelect={setSelected}
+              frames={frames}
             />
-            <button className="ghost" type="button">Use time</button>
-          </div>
 
-          <div className="form-actions">
-            <button className="danger" type="button">Reject</button>
-            <button className="primary" type="button">Approve Split</button>
+            <div className="large-frame">
+              <div className="large-frame-inner">
+                {selectedFrame ? (
+                  <img className="large-frame-image" src={selectedFrame.url} alt="Selected split frame" />
+                ) : (
+                  <>
+                    <Icon name="candidate" size={34} color="#4caf50" />
+                    <strong>Selected frame</strong>
+                    <span className="muted tiny">{frameOffset}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="review-controls">
+              <button className="ghost" type="button" onClick={() => setSelected(0)} disabled={!canReview}>&lt;&lt;</button>
+              <span className="muted tiny">
+                frame {frames.length ? safeSelected + 1 : 0} / {frames.length || 0}
+              </span>
+              <button
+                className="ghost"
+                type="button"
+                onClick={() => setSelected(Math.max(0, frames.length - 1))}
+                disabled={!canReview}
+              >
+                &gt;&gt;
+              </button>
+            </div>
+
+            <div className="split-summary">
+              <strong>Detected split points</strong>
+              {splitPoints.length === 0 ? (
+                <div className="split-point muted">No split points detected</div>
+              ) : (
+                splitPoints.map((point) => (
+                  <div className="split-point" key={point}>{formatTime(point)} · candidate</div>
+                ))
+              )}
+            </div>
+
+            <div className="manual-row">
+              <label htmlFor="manual-time">Manual time (seconds)</label>
+              <input
+                id="manual-time"
+                type="number"
+                value={manualTime}
+                placeholder="e.g. 690"
+                onChange={(event) => setManualTime(event.target.value)}
+              />
+              <button className="ghost" type="button" onClick={handleManual} disabled={busy || !canReview}>
+                Use time
+              </button>
+            </div>
+
+            <div className="form-actions">
+              <button className="danger" type="button" onClick={handleReject} disabled={busy || !canReview}>
+                Reject
+              </button>
+              <button className="primary" type="button" onClick={handleApprove} disabled={busy || !canReview}>
+                Approve Split
+              </button>
+            </div>
           </div>
         </section>
       </div>

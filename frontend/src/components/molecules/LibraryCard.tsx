@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Icon from '../atoms/Icon'
-import { useMockLibrary } from '../../context/MockLibraryContext'
-import type { CandidateState, Show } from '../../data/mockLibrary'
+import { useLibrary } from '../../context/LibraryContext'
+import { posterUrl, type CandidateState, type Show } from '../../data/library'
 
 function candidateLabel(state: CandidateState) {
   if (state === 'ready') return 'Candidate ready'
@@ -17,22 +18,53 @@ function nextCandidate(state: CandidateState): CandidateState {
 
 export default function LibraryCard({ show }: { show: Show }) {
   const navigate = useNavigate()
-  const { setCandidate, hideShow, unhideShow } = useMockLibrary()
+  const { setCandidate, hideShow, unhideShow } = useLibrary()
+  const [busy, setBusy] = useState(false)
+  const [posterFailed, setPosterFailed] = useState(false)
+  const poster = posterUrl(show.posterPath)
+
+  useEffect(() => {
+    setPosterFailed(false)
+  }, [show.posterPath])
 
   const openShow = () => navigate(`/shows/${show.id}`)
 
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true)
+    try {
+      await action()
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <article className={`poster-card${show.hidden ? ' is-hidden' : ''}`}>
+    <article
+      className={`poster-card${show.hidden ? ' is-hidden' : ''}${
+        show.pendingHide ? ' is-pending-hide' : ''
+      }`}
+    >
       <button type="button" className="poster-art" onClick={openShow} aria-label={`Open ${show.title}`}>
+        {poster && !posterFailed && (
+          <img
+            className="poster-image"
+            src={poster}
+            alt=""
+            loading="lazy"
+            onError={() => setPosterFailed(true)}
+          />
+        )}
         <span className="poster-fallback">{show.posterLabel}</span>
         <span className="poster-kind">TV</span>
+        {show.pendingHide && <span className="pending-hide-badge">Hide pending</span>}
       </button>
       <div className="poster-meta">
         <button type="button" className="poster-title" onClick={openShow}>
           {show.title}
         </button>
         <div className="tiny muted">
-          {show.year} · {show.seasons} seasons
+          {show.year || '—'} · {show.seasons} seasons
+          {show.approved && <span className="approved-mark" title="Approved"> · approved</span>}
         </div>
       </div>
       <div className="card-actions">
@@ -40,7 +72,8 @@ export default function LibraryCard({ show }: { show: Show }) {
           <button
             type="button"
             className="icon-button action-hidden"
-            onClick={() => unhideShow(show.id)}
+            onClick={() => run(() => unhideShow(show.id))}
+            disabled={busy}
             aria-label={`Unhide ${show.title}`}
             title="Unhide"
           >
@@ -51,18 +84,20 @@ export default function LibraryCard({ show }: { show: Show }) {
             <button
               type="button"
               className={`icon-button candidate-${show.candidate}`}
-              onClick={() => setCandidate(show.id, nextCandidate(show.candidate))}
+              onClick={() => run(() => setCandidate(show.id, nextCandidate(show.candidate)))}
+              disabled={busy || show.pendingHide}
               aria-label={`${candidateLabel(show.candidate)}: ${show.title}`}
-              title={candidateLabel(show.candidate)}
+              title={show.pendingHide ? 'Hide pending' : candidateLabel(show.candidate)}
             >
               <Icon name="candidate" size={14} />
             </button>
             <button
               type="button"
               className="icon-button action-hide"
-              onClick={() => hideShow(show.id)}
+              onClick={() => run(() => hideShow(show.id))}
+              disabled={busy || show.pendingHide}
               aria-label={`Hide ${show.title}`}
-              title="Hide"
+              title={show.pendingHide ? 'Hide pending' : 'Hide'}
             >
               <Icon name="eye" size={14} />
             </button>

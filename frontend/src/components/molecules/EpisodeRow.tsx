@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import Icon from '../atoms/Icon'
-import type { Episode } from '../../data/mockLibrary'
+import type { Episode } from '../../data/library'
 
 const labels = {
   ready: 'Ready',

@@ -1,6 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import Layout from './components/organisms/Layout';
-import { MockLibraryProvider } from './context/MockLibraryContext';
+import { LibraryProvider } from './context/LibraryContext';
 import Activity from './pages/Activity';
 import Dashboard from './pages/Dashboard';
 import EpisodeReview from './pages/EpisodeReview';
@@ -13,7 +13,7 @@ import Updates from './pages/Updates';
 
 export default function App() {
   return (
-    <MockLibraryProvider>
+    <LibraryProvider>
       <BrowserRouter>
         <Layout>
           <Routes>
@@ -29,6 +29,6 @@ export default function App() {
           </Routes>
         </Layout>
       </BrowserRouter>
-    </MockLibraryProvider>
+    </LibraryProvider>
   );
 }

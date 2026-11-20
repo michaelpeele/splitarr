@@ -19,6 +19,10 @@ export type IconName =
   | 'check'
   | 'close'
   | 'play'
+  | 'plus'
+  | 'trash'
+  | 'sync'
+  | 'folder'
 
 interface IconProps {
   name: IconName
@@ -97,6 +101,34 @@ export default function Icon({ name, size = 16, color = 'currentColor' }: IconPr
     check: <path d="M4 10.5l4 4 8-9" />,
     close: <path d="M4 4l12 12M16 4L4 16" />,
     play: <path d="M5 3l11 7-11 7z" />,
+    plus: (
+      <>
+        <path d="M10 3v14" />
+        <path d="M3 10h14" />
+      </>
+    ),
+    trash: (
+      <>
+        <path d="M4 6h12" />
+        <path d="M8 6V4h4v2" />
+        <path d="M6 6l1 11h6l1-11" />
+        <path d="M9 9v5M11 9v5" />
+      </>
+    ),
+    sync: (
+      <>
+        <path d="M16 7a6 6 0 0 0-10.2-2" />
+        <path d="M5 3v3h3" />
+        <path d="M4 13a6 6 0 0 0 10.2 2" />
+        <path d="M15 17v-3h-3" />
+      </>
+    ),
+    folder: (
+      <>
+        <path d="M2.5 5.5h5l1.5 2h8.5v8.5h-15z" />
+        <path d="M2.5 5.5v10.5" />
+      </>
+    ),
   }
 
   return (

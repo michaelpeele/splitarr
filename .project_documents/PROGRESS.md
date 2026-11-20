@@ -145,6 +145,21 @@ Work stays local. No push.
   review findings fixed before commit. No UI changes, no prod changes, no push.
   `make test` passed 50 tests; `make verify-sandbox` OK on `:8011`/`:8012`. Prod
   `:8010` untouched.
+- Step 16 (UI wiring to backend): complete. Wired approved UI to local backend
+  library/root/show/scan and split-review APIs. Kept TV-only behavior, dark
+  layout, compact mobile styling, icons, and current routes. Library now uses
+  real shows, library selection, candidates, two-phase hide with Sync, scan
+  start/stop/progress, roots, and library create/delete controls. Show Detail
+  uses backend seasons/episodes. Episode Review finds a matching split job,
+  loads real frames, and gates actions on `awaiting_review`. Activity shows live
+  scan progress. Settings keeps Plex shell and adds library metadata controls.
+  Updates and Log remain shells. Reviewer findings fixed: unignored
+  `frontend/src/data/library.ts`, reload after scan stop, detail cache clear,
+  nearest selected frame, and `canReview` status gate. Review verified RESOLVED.
+  `make build` passed: 70 modules, `index-5ce_0qXN.js` 221.71 kB,
+  `index-CvoGYb_a.css` 17.46 kB. `make test` passed 50 tests, 1 Starlette
+  deprecation warning. `make verify-sandbox` OK on `:8011`/`:8012`. Prod
+  `:8010` untouched. No backend changes, no prod promotion, no push.
 
 ## Repository layout (as captured)
 
