@@ -2,8 +2,9 @@
 
 Date: 2026-11-20
 
-Status: analysis complete. Runtime heuristic slice approved and implemented
-locally in `483f487`. No other follow-on slice approved.
+Status: analysis complete. Runtime heuristic slice implemented locally in
+`483f487`. Per-episode actions approved with decisions recorded below;
+implementation pending. Scoped scans and Plex/Curatarr not approved.
 
 User sequence: proceed with backend follow-ons, document first if needed, ask
 before implementation, then ask separately about promotion.
@@ -151,12 +152,18 @@ Support `Approve as is` and override from the frame/thumbnail review view.
 - Invalid episode ID, missing runtime, and wrong job state return clear errors.
 - Review state appears in show detail API.
 
-### Decisions needed
+### Approved decisions (2026-11-20)
 
-1. Does `Approve as is` mean `one episode, no split needed`, or
-   `reviewed and accepted as a potential double`?
-2. Should override be allowed only from an `awaiting_review` job?
-3. Should clearing review state be available in this pass?
+- Implement per-episode actions next, backend and API only.
+- `Approve as is` means one episode, no split needed. Mark the episode reviewed,
+  set `approved_as_is`, and clear `potential_double`. Do not create a split job.
+- Override is allowed only from an existing split job in `awaiting_review`.
+  Reuse the queue split path and record the selected point.
+- Include a clear-review endpoint in this pass. Clear `approved_as_is`, the
+  override point, and the reviewed timestamp.
+- Keep scoped scans, Plex/Curatarr integration, Phase 3, promotion, and push out
+  of scope.
+- Wait for explicit go-ahead before implementation.
 
 ## Follow-on 3 — scoped library scan buttons
 

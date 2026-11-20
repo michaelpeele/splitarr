@@ -192,6 +192,15 @@ Work stays local. No push.
   warning. `make verify-sandbox` OK on `:8011`/`:8012`. No UI changes, no prod
   changes, no promotion, no push.
 
+- Step 20 (per-episode action decisions): complete. User chose per-episode
+  actions as the next backend follow-on. Decisions recorded in
+  `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md`: `Approve as is` means one
+  episode with no split needed; mark reviewed, set `approved_as_is`, clear
+  `potential_double`, and create no split job. Override is allowed only from an
+  existing `awaiting_review` split job and reuses the queue split path. Add
+  clear-review. No implementation, scoped scans, Plex/Curatarr, Phase 3,
+  promotion, or push.
+
 ## Repository layout (as captured)
 
 ```
