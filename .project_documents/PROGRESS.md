@@ -620,6 +620,36 @@ Source: handoff review plus documented next-step plan.
   guard matrix 12 cases, session ownership, observer, watchdog scan. Restarted
   the preview server on `0.0.0.0:8011`; gallery, PNG, and MagicDNS returned
   HTTP 200. Prod on 8010 untouched. No app files changed. No push.
+- Step 47 (final favicon asset creation): complete. Created
+  `frontend/public/favicon.svg` as standalone SVG, `viewBox="0 0 64 64"`, with
+  the exact updated `#ico` geometry from
+  `frontend/public/mockups/favicon/app-tile.svg`. Preserved rounded black tile,
+  green border, two film-strip blocks, and centered scissor. No position
+  changes. No board chrome, labels, swatches, or gradients. Created
+  `frontend/public/apple-touch-icon.png` (180 × 180) from the same icon via
+  headless Chromium. No board chrome.
+- Step 48 (head tags and README update): complete. Edited
+  `frontend/index.html` head, mirroring Curatarr's favicon and Apple touch icon
+  tag pattern, and added exactly:
+  `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />`,
+  `<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />`,
+  `<meta name="theme-color" content="#0d0d0d" />`,
+  `<meta name="apple-mobile-web-app-capable" content="yes" />`,
+  `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />`,
+  `<meta name="apple-mobile-web-app-title" content="Splitarr" />`. Updated
+  `frontend/public/mockups/favicon/README.md` to mark the tag list applied, not
+  planned. Six-option gallery unchanged.
+- Step 49 (diff review): complete. `git diff --check` clean. Reviewed full diff
+  for asset creation, head-tag edit, README, and progress log. No findings.
+- Step 50 (verification): complete. `make build` passed: `tsc` + `vite build`,
+  70 modules. `make test` passed: 89 tests, 1 warning (Starlette
+  `anyio.abc.BlockingPortal` deprecation). Paused tailnet static preview on
+  `:8011`, ran `make verify-sandbox` on `:8011`/`:8012`: `verify-sandbox: OK`
+  (`SCAN_DB_OK`, `GUARD_MATRIX_OK cases=12`, `SESSION_OWNERSHIP_OK`,
+  `OBSERVER_OK`, `WATCHDOG_SCAN_OK`). Restarted preview with
+  `python3 -m http.server 8011 --bind 0.0.0.0 --directory frontend/public`.
+  Tailnet review URLs returned HTTP 200. Prod `:8010` untouched. No promotion. No
+  push.
 - Step 47 (apply approved App Tile favicon): complete. User approved concept #4
   App Tile with film-strip perforations. Copied the approved `#ico` artwork to
   `frontend/public/favicon.svg` at 64 × 64 with viewBox `0 0 64 64`. Added the
