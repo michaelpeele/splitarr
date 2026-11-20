@@ -1,6 +1,6 @@
 from datetime import datetime
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field, field_validator
+from typing import Literal, Optional
 
 
 # --- Watched Folders ---
@@ -85,3 +85,126 @@ class ScanTaskOut(BaseModel):
 
 class SettingUpdate(BaseModel):
     value: dict
+
+
+# --- Libraries (core metadata slice) ---
+
+class LibraryCreate(BaseModel):
+    name: str = Field(min_length=1)
+
+
+class LibraryOut(BaseModel):
+    id: int
+    name: str
+    created_at: Optional[datetime] = None
+    model_config = {"from_attributes": True}
+
+
+class LibraryRootCreate(BaseModel):
+    path: str = Field(min_length=1)
+
+
+class LibraryRootOut(BaseModel):
+    id: int
+    library_id: int
+    path: str
+    model_config = {"from_attributes": True}
+
+
+class LibraryScanOut(BaseModel):
+    id: int
+    scope: str
+    scope_id: Optional[int] = None
+    status: str
+    total_files: int = 0
+    processed_files: int = 0
+    current_file: Optional[str] = None
+    error_message: Optional[str] = None
+    model_config = {"from_attributes": True}
+
+
+class SyncResult(BaseModel):
+    synced: int
+    hidden: int
+
+
+# --- Shows (core metadata slice; separate from split-flow Series/EpisodeOut) ---
+
+CandidateState = Literal["off", "pending", "ready"]
+CANDIDATE_STATES = ("off", "pending", "ready")
+
+
+def _normalize_candidate_state(value):
+    return value if value in CANDIDATE_STATES else "off"
+
+
+class _CandidateStateMixin(BaseModel):
+    candidate_state: CandidateState = "off"
+
+    @field_validator("candidate_state", mode="before")
+    @classmethod
+    def _valid_candidate_state(cls, value):
+        return _normalize_candidate_state(value)
+
+
+class ShowOut(_CandidateStateMixin):
+    id: int
+    tmdb_id: Optional[int] = None
+    title: Optional[str] = None
+    overview: Optional[str] = None
+    poster_path: Optional[str] = None
+    backdrop_path: Optional[str] = None
+    first_air_date: Optional[str] = None
+    vote_average: Optional[float] = None
+    approved: bool = False
+    hidden: bool = False
+    pending_hide: bool = False
+    synced_at: Optional[datetime] = None
+    model_config = {"from_attributes": True}
+
+
+class LibraryEpisodeFileOut(BaseModel):
+    id: int
+    file_path: str
+    source_key: Optional[str] = None
+    source_keys: list[str] = []
+    file_size: Optional[int] = None
+    model_config = {"from_attributes": True}
+
+
+class LibraryEpisodeOut(BaseModel):
+    id: int
+    season_id: int
+    episode_number: Optional[int] = None
+    tmdb_id: Optional[int] = None
+    title: Optional[str] = None
+    overview: Optional[str] = None
+    runtime_minutes: Optional[int] = None
+    air_date: Optional[str] = None
+    files: list[LibraryEpisodeFileOut] = []
+    model_config = {"from_attributes": True}
+
+
+class LibrarySeasonOut(BaseModel):
+    id: int
+    series_id: int
+    season_number: Optional[int] = None
+    tmdb_id: Optional[int] = None
+    episodes: list[LibraryEpisodeOut] = []
+    model_config = {"from_attributes": True}
+
+
+class ShowDetailOut(ShowOut):
+    seasons: list[LibrarySeasonOut] = []
+
+
+class ShowStateUpdate(BaseModel):
+    candidate_state: CandidateState
+
+
+class ShowActionResponse(_CandidateStateMixin):
+    id: int
+    approved: bool
+    hidden: bool
+    pending_hide: bool
+    model_config = {"from_attributes": True}

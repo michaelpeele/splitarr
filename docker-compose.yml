@@ -27,6 +27,7 @@ services:
     environment:
       - DATA_DIR=/app/data
       - OUTPUT_DIR=/output
+      - TMDB_KEY=${TMDB_KEY:-}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
       interval: 30s

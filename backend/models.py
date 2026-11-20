@@ -1,6 +1,6 @@
 from sqlalchemy import (
     Column, Integer, String, Float, Text,
-    Boolean, DateTime, ForeignKey, JSON
+    Boolean, DateTime, ForeignKey, JSON, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -21,6 +21,61 @@ class WatchedFolder(Base):
     enabled = Column(Boolean, default=True)
 
 
+class Library(Base):
+    __tablename__ = "libraries"
+    id = Column(Integer, primary_key=True)
+    name = Column(String, unique=True, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+
+    roots = relationship(
+        "LibraryRoot", back_populates="library", cascade="all, delete-orphan"
+    )
+
+
+class LibraryRoot(Base):
+    __tablename__ = "library_roots"
+    id = Column(Integer, primary_key=True)
+    library_id = Column(
+        Integer, ForeignKey("libraries.id", ondelete="CASCADE"), nullable=False
+    )
+    path = Column(String, nullable=False)
+
+    library = relationship("Library", back_populates="roots")
+    __table_args__ = (UniqueConstraint("library_id", "path", name="uq_library_root"),)
+
+
+class EpisodeFileSource(Base):
+    """One root-relative identity per library root association.
+
+    The same physical file may be reachable from two overlapping roots. Each
+    root gets its own key here, while both rows point at one EpisodeFile so
+    the split scanner keeps its file_path-based lookup.
+    """
+
+    __tablename__ = "episode_file_sources"
+    source_key = Column(String, primary_key=True)  # "<library_root_id>:<relative path>"
+    episode_file_id = Column(
+        Integer, ForeignKey("episode_files.id", ondelete="CASCADE"), nullable=False
+    )
+    library_root_id = Column(
+        Integer, ForeignKey("library_roots.id", ondelete="CASCADE"), nullable=True
+    )
+    file_path = Column(String, nullable=True)
+
+    episode_file = relationship("EpisodeFile", back_populates="sources")
+
+
+class TmdbRaw(Base):
+    __tablename__ = "tmdb_raw"
+    key = Column(String, primary_key=True)  # e.g. "tv:12345"
+    media_type = Column(String, nullable=False, default="tv")
+    tmdb_id = Column(Integer, nullable=True)
+    json_text = Column(Text, nullable=False, default="{}")
+    requested_with = Column(String, nullable=True)
+    fetched_at = Column(DateTime, server_default=func.now())
+    parsed_at = Column(DateTime, nullable=True)
+
+
 class Series(Base):
     __tablename__ = "series"
     id = Column(Integer, primary_key=True)
@@ -33,7 +88,20 @@ class Series(Base):
     vote_average = Column(Float, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
-    seasons = relationship("Season", back_populates="series", cascade="all, delete-orphan")
+    # Show-level curation state. Hide is two-phase: pending_hide is applied to
+    # hidden only when the explicit Sync action runs.
+    approved = Column(Boolean, default=False, nullable=False)
+    hidden = Column(Boolean, default=False, nullable=False)
+    pending_hide = Column(Boolean, default=False, nullable=False)
+    candidate_state = Column(String, default="off", nullable=False)
+    synced_at = Column(DateTime, nullable=True)
+
+    seasons = relationship(
+        "Season",
+        back_populates="series",
+        cascade="all, delete-orphan",
+        order_by="Season.season_number",
+    )
     profile = relationship("ShowProfile", back_populates="series", uselist=False)
 
 
@@ -45,7 +113,12 @@ class Season(Base):
     tmdb_id = Column(Integer, nullable=True)
 
     series = relationship("Series", back_populates="seasons")
-    episodes = relationship("Episode", back_populates="season", cascade="all, delete-orphan")
+    episodes = relationship(
+        "Episode",
+        back_populates="season",
+        cascade="all, delete-orphan",
+        order_by="Episode.episode_number",
+    )
 
 
 class Episode(Base):
@@ -68,6 +141,9 @@ class EpisodeFile(Base):
     id = Column(Integer, primary_key=True)
     episode_id = Column(Integer, ForeignKey("episodes.id"), nullable=True)
     file_path = Column(String, unique=True, nullable=False)
+    # Legacy/first source key. Authoritative root associations live in
+    # episode_file_sources; this field is kept for older readers.
+    source_key = Column(String, nullable=True)
     file_size = Column(Integer, nullable=True)
     duration_seconds = Column(Float, nullable=True)
     mtime = Column(Float, nullable=True)
@@ -76,7 +152,14 @@ class EpisodeFile(Base):
     potential_double = Column(Boolean, default=False)
 
     episode = relationship("Episode", back_populates="files")
+    sources = relationship(
+        "EpisodeFileSource", back_populates="episode_file", cascade="all, delete-orphan"
+    )
     split_jobs = relationship("SplitJob", back_populates="episode_file", cascade="all, delete-orphan")
+
+    @property
+    def source_keys(self) -> list[str]:
+        return [source.source_key for source in self.sources]
 
 
 class SplitJob(Base):
@@ -169,5 +252,7 @@ class ScanTask(Base):
     processed_files = Column(Integer, default=0)
     current_file = Column(String, nullable=True)
     error_message = Column(Text, nullable=True)
+    worker_id = Column(String, nullable=True)  # process-local live worker token
+    heartbeat_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, onupdate=func.now())

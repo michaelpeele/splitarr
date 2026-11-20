@@ -5,12 +5,19 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import os
 
-from database import Base, engine
-from routers import queue, settings, folders, frames
+from database import Base, SessionLocal, engine, ensure_schema
+from routers import queue, settings, folders, frames, libraries, shows
+from services.library_scan import reclaim_stale_library_scans
 from services.watcher import start_watchers, stop_watchers, refresh_watchers
 
-# Create tables
+# Create tables, then backfill columns on databases created by older versions.
 Base.metadata.create_all(bind=engine)
+ensure_schema()
+_startup_db = SessionLocal()
+try:
+    reclaim_stale_library_scans(_startup_db)
+finally:
+    _startup_db.close()
 
 
 @asynccontextmanager
@@ -38,6 +45,11 @@ app.include_router(queue.router, prefix="/api/v1/queue", tags=["queue"])
 app.include_router(settings.router, prefix="/api/v1/settings", tags=["settings"])
 app.include_router(folders.router, prefix="/api/v1/folders", tags=["folders"])
 app.include_router(frames.router, prefix="/api/v1/frames", tags=["frames"])
+app.include_router(libraries.router, prefix="/api/v1/libraries", tags=["libraries"])
+app.include_router(
+    libraries.scan_router, prefix="/api/v1/library-scans", tags=["library-scans"]
+)
+app.include_router(shows.router, prefix="/api/v1/shows", tags=["shows"])
 
 
 @app.get("/api/health")
