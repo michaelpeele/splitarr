@@ -16,12 +16,21 @@ function nextCandidate(state: CandidateState): CandidateState {
   return 'off'
 }
 
-export default function LibraryCard({ show }: { show: Show }) {
+export default function LibraryCard({
+  show,
+  onScan,
+  scanning = false,
+}: {
+  show: Show
+  onScan?: (show: Show) => void | Promise<void>
+  scanning?: boolean
+}) {
   const navigate = useNavigate()
-  const { setCandidate, hideShow, unhideShow } = useLibrary()
+  const { setCandidate, hideShow, unhideShow, selectedLibraryId, scan } = useLibrary()
   const [busy, setBusy] = useState(false)
   const [posterFailed, setPosterFailed] = useState(false)
   const poster = posterUrl(show.posterPath)
+  const canScan = Boolean(onScan && selectedLibraryId && !scanning && !busy && !scan?.active)
 
   useEffect(() => {
     setPosterFailed(false)
@@ -102,6 +111,18 @@ export default function LibraryCard({ show }: { show: Show }) {
               <Icon name="eye" size={14} />
             </button>
           </>
+        )}
+        {onScan && (
+          <button
+            type="button"
+            className="icon-button"
+            disabled={!canScan}
+            onClick={() => void onScan(show)}
+            aria-label={`Scan ${show.title}`}
+            title={scan?.active ? 'Scan already active' : 'Scan show metadata'}
+          >
+            <Icon name="scan" size={14} />
+          </button>
         )}
         <button
           type="button"

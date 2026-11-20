@@ -66,7 +66,7 @@ produces two renamed `.mkv` outputs in the configured output folder.
 - [x] Override action from the frame/thumbnail view
       (backend API local `fe23a6f`; per-episode UI action wiring complete locally,
       local only, not promoted)
-- [x] Scan API for one episode/season/show (backend only, local, not promoted; UI buttons pending)
+- [x] Scan UI for one episode/season/show (backend + UI local, not promoted)
 - [x] Background library scan jobs with progress updates (local commit `b6bc5d5`)
 - [x] File metadata cache (raw TMDB JSON retained; parsed-field backfill)
 - [x] Potential double-episode flagging via runtime heuristic (local commit `483f487`)
@@ -81,8 +81,8 @@ to those APIs is complete locally and not promoted. Prod still serves the
 placeholder-screen UI. Runtime double-episode heuristic was added locally in
 `483f487` with global defaults and per-show/per-season overrides; it is not
 promoted. Per-episode action APIs were added locally in `fe23a6f`; per-episode
-UI action wiring is complete locally and not promoted. Scoped scan APIs were
-added locally in a new uncommitted slice: explicit `library_id`, one global
+UI action wiring is complete locally and not promoted. Scoped scan APIs and
+their UI buttons are complete locally: explicit `library_id`, one global
 active scan, and shared progress/stop. Plex OAuth, Curatarr backend wiring, and
 Phase 3 stay out of scope. The remaining Plex/Curatarr design pass is documented
 in `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` and awaits explicit

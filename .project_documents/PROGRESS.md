@@ -516,3 +516,28 @@ Source: handoff review plus documented next-step plan.
   keeping completed items and for new unscanned files. `make build` passed.
   `make test` passed 89 tests with 1 warning. `make verify-sandbox` passed on
   `:8011`/`:8012`. Prod `:8010` untouched. No push.
+
+## Phase 2 — scoped library scan UI (2026-11-20)
+
+- Step 31 (client and state wiring): complete. `frontend/src/api/client.ts`
+  now prefixes API errors with the HTTP status, so 409, 422, 404, and 400
+  appear in user-visible messages. Added typed `scanShow`, `scanSeason`, and
+  `scanEpisode` calls with an explicit `library_id` body. `LibraryContext`
+  gained `startScopedScan(kind, targetId, libraryId)`. It validates both ids,
+  never infers the library, reuses the single `scan` state, and rethrows the
+  status-prefixed message for the caller.
+- Step 32 (show and season controls): complete. Added season id mapping to
+  `data/library.ts`. Library cards gained a compact scan icon using the
+  existing `scan` glyph. Library, Show Detail show, and Show Detail season
+  controls call the scoped APIs with `selectedLibraryId`. All controls disable
+  while busy, without a selected library, or while any scan is active. Existing
+  layouts, dark palette, and mobile sizing stay intact.
+- Step 33 (episode control and errors): complete. Episode Review gained a
+  compact `Scan episode` control. It uses the selected library and current
+  episode id. Existing `actionError` banner shows exact 409, 422, 404, and 400
+  messages. Activity keeps the shared progress panel and stop control.
+- Step 34 (docs, diff review, verification): complete. Docs synced. `git diff
+  --check` clean. Diff review found one Library grouping indentation issue; fixed.
+  `make build` passed with bundle `dist/assets/index-DgfBCGrC.js`. `make test`
+  passed 89 tests with 1 warning. `make verify-sandbox` passed on `:8011`/`:8012`
+  with `verify-sandbox: OK`. Prod `:8010` untouched. No push.

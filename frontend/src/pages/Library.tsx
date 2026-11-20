@@ -3,6 +3,7 @@ import Icon from '../components/atoms/Icon';
 import LibraryCard from '../components/molecules/LibraryCard';
 import ViewDropdown, { type LibraryView } from '../components/molecules/ViewDropdown';
 import { useLibrary } from '../context/LibraryContext';
+import type { Show } from '../data/library';
 
 export default function Library() {
   const {
@@ -15,12 +16,14 @@ export default function Library() {
     error,
     selectLibrary,
     startScan,
+    startScopedScan,
     syncLibrary,
     refresh,
   } = useLibrary();
   const [view, setView] = useState<LibraryView>('candidates');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showScanBusy, setShowScanBusy] = useState<string | null>(null);
 
   const pendingHideCount = shows.filter((show) => show.pendingHide).length;
 
@@ -57,6 +60,17 @@ export default function Library() {
       await action();
     } finally {
       setBusy(false);
+    }
+  };
+
+  const scanShow = async (show: Show) => {
+    setShowScanBusy(show.id);
+    try {
+      await startScopedScan('show', show.id, selectedLibraryId ?? 0);
+    } catch {
+      // Context error banner shows the status-prefixed message.
+    } finally {
+      setShowScanBusy(null);
     }
   };
 
@@ -137,14 +151,24 @@ export default function Library() {
           <div>
             {query ? (
               <div className="poster-grid">
-                {visible.map((show) => <LibraryCard key={show.id} show={show} />)}
+                {visible.map((show) => <LibraryCard
+                  key={show.id}
+                  show={show}
+                  scanning={showScanBusy === show.id}
+                  onScan={(item) => scanShow(item)}
+                />)}
               </div>
             ) : (
               groups.map(([letter, items]) => (
                 <section key={letter}>
                   <h3 className="group-title">{letter}</h3>
                   <div className="poster-grid">
-                    {items.map((show) => <LibraryCard key={show.id} show={show} />)}
+                    {items.map((show) => <LibraryCard
+                      key={show.id}
+                      show={show}
+                      scanning={showScanBusy === show.id}
+                      onScan={(item) => scanShow(item)}
+                    />)}
                   </div>
                 </section>
               ))
@@ -155,7 +179,12 @@ export default function Library() {
             <aside>
               <h3 className="group-title">HIDDEN ONLY</h3>
               <div className="hidden-grid">
-                {visible.map((show) => <LibraryCard key={show.id} show={show} />)}
+                {visible.map((show) => <LibraryCard
+                  key={show.id}
+                  show={show}
+                  scanning={showScanBusy === show.id}
+                  onScan={(item) => scanShow(item)}
+                />)}
               </div>
             </aside>
           ) : (

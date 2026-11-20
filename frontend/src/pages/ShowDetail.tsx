@@ -9,13 +9,24 @@ import { posterUrl, type Show } from '../data/library';
 export default function ShowDetail() {
   const { showId } = useParams();
   const navigate = useNavigate();
-  const { getShow, loadShow, setCandidate, hideShow, unhideShow } = useLibrary();
+  const {
+    getShow,
+    loadShow,
+    setCandidate,
+    hideShow,
+    unhideShow,
+    selectedLibraryId,
+    startScopedScan,
+    scan,
+  } = useLibrary();
   const [detail, setDetail] = useState<Show | null>(() => getShow(showId) ?? null);
   const [season, setSeason] = useState(1);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [scanBusy, setScanBusy] = useState<'show' | 'season' | null>(null);
+  const [scanError, setScanError] = useState('');
   const [posterFailed, setPosterFailed] = useState(false);
   const poster = posterUrl(detail?.posterPath ?? null, 'w342');
 
@@ -70,6 +81,31 @@ export default function ShowDetail() {
     }
   }
 
+  const handleScan = async (
+    kind: 'show' | 'season',
+    id: number,
+    label: string,
+  ) => {
+    if (!selectedLibraryId) {
+      setScanError('No library selected')
+      return
+    }
+    if (!Number.isInteger(id) || id <= 0) {
+      setScanError(`Invalid ${label} scan target`)
+      return
+    }
+    setScanError('')
+    setScanBusy(kind)
+    try {
+      const result = await startScopedScan(kind, id, selectedLibraryId)
+      if (!result) setScanError(`Could not start ${label} scan`)
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setScanBusy(null)
+    }
+  }
+
   if (loading) {
     return <div className="loading-state panel">Loading show…</div>
   }
@@ -95,6 +131,8 @@ export default function ShowDetail() {
         ? 'Metadata pending'
         : 'Not candidate';
   const candidateDisabled = busy || detail.hidden || detail.pendingHide;
+  const selectedSeasonId = detail.seasonIds[season];
+  const canScan = Boolean(selectedLibraryId && !scan?.active && !busy && !scanBusy);
 
   return (
     <div className="page">
@@ -105,6 +143,12 @@ export default function ShowDetail() {
       {loadError && (
         <div className="error-banner" role="alert">
           <Icon name="close" size={13} /> {loadError}
+        </div>
+      )}
+
+      {scanError && (
+        <div className="error-banner" role="alert">
+          <Icon name="close" size={13} /> {scanError}
         </div>
       )}
 
@@ -138,6 +182,26 @@ export default function ShowDetail() {
             {detail.pendingHide && <span className="status-chip warning">Hide pending</span>}
             {detail.hidden && <span className="status-chip muted-chip">Hidden</span>}
             {detail.approved && <span className="status-chip approved-chip">Approved</span>}
+            <button
+              className="ghost"
+              type="button"
+              disabled={!canScan}
+              title={scan?.active ? `Scan active: ${scan.status}` : 'Scan show metadata'}
+              onClick={() => void handleScan('show', Number(detail.id), 'show')}
+            >
+              <Icon name="scan" size={12} /> Scan show
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              disabled={!canScan || !selectedSeasonId}
+              title={scan?.active ? `Scan active: ${scan.status}` : `Scan season ${season}`}
+              onClick={() =>
+                selectedSeasonId && void handleScan('season', selectedSeasonId, `season ${season}`)
+              }
+            >
+              <Icon name="scan" size={12} /> Scan season {season}
+            </button>
             <button
               className="ghost"
               type="button"

@@ -4,8 +4,8 @@ Date: 2026-11-20
 
 Status: analysis complete. Runtime heuristic slice implemented locally in
 `483f487`. Per-episode action APIs implemented locally in `fe23a6f`. UI action
-wiring and scoped scan APIs are implemented locally in the current uncommitted
-slice. Plex/Curatarr awaits a separate decision.
+wiring, scoped scan APIs, and scoped scan buttons are implemented locally.
+Plex/Curatarr awaits a separate decision.
 
 User sequence: proceed with backend follow-ons, document first if needed, ask
 before implementation, then ask separately about promotion.
@@ -17,8 +17,10 @@ before implementation, then ask separately about promotion.
 - Local runtime double-episode heuristic: commit `483f487`.
 - Prod `:8010` still serves the promoted placeholder-screen UI from `7b89c45`.
 - Local backend, UI wiring, and runtime heuristic are not promoted.
+- Scoped scan UI buttons are wired locally with an explicit `library_id`.
 - `make test` passed 72 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
-- No push. Prod untouched by backend, UI wiring, or runtime heuristic work.
+- No push. Prod untouched by backend, UI wiring, runtime heuristic, or scoped
+  scan work.
 
 ## Source of remaining scope
 
@@ -217,7 +219,8 @@ Support scan actions for one episode, one season, or one show.
 
 ### Approved decisions (2026-11-20)
 
-- Scope: backend and API only. No UI buttons in this slice.
+- Scope for that backend slice: backend and API only. UI buttons were added in
+  a later local UI pass with the same explicit-`library_id` rule.
 - Require an explicit `library_id` on every scoped scan request. A missing or
   invalid library id returns a clear error. No inference from source
   association.

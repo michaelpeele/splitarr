@@ -144,7 +144,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     } catch {
       // Keep the raw response when it is not JSON.
     }
-    throw new Error(detail || `API error: ${res.status}`)
+    throw new Error(detail ? `${res.status}: ${detail}` : `API error: ${res.status}`)
   }
   return res.json()
 }
@@ -222,6 +222,23 @@ export const api = {
   syncLibrary: (libraryId: number) =>
     request<BackendSyncResult>(`/libraries/${libraryId}/sync`, {
       method: 'POST',
+    }),
+
+  // Scoped metadata scans (explicit library_id; one active scan at a time)
+  scanShow: (showId: number, libraryId: number) =>
+    request<BackendLibraryScan>(`/shows/${showId}/scan`, {
+      method: 'POST',
+      body: JSON.stringify({ library_id: libraryId }),
+    }),
+  scanSeason: (seasonId: number, libraryId: number) =>
+    request<BackendLibraryScan>(`/seasons/${seasonId}/scan`, {
+      method: 'POST',
+      body: JSON.stringify({ library_id: libraryId }),
+    }),
+  scanEpisode: (episodeId: number, libraryId: number) =>
+    request<BackendLibraryScan>(`/episodes/${episodeId}/scan`, {
+      method: 'POST',
+      body: JSON.stringify({ library_id: libraryId }),
     }),
 
   // Library scans

@@ -40,6 +40,9 @@ export default function EpisodeReview() {
     approveEpisodeAsIs,
     overrideEpisode,
     clearEpisodeReview,
+    selectedLibraryId,
+    startScopedScan,
+    scan,
   } = useLibrary();
   const [found, setFound] = useState<{ show: Show; episode: Episode } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -52,6 +55,7 @@ export default function EpisodeReview() {
   const [manualTime, setManualTime] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [episodeScanBusy, setEpisodeScanBusy] = useState(false);
   const searchKeyRef = useRef('');
 
   useEffect(() => {
@@ -227,6 +231,27 @@ export default function EpisodeReview() {
       setActionError(errorMessage(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  const handleScanEpisode = async () => {
+    if (!selectedLibraryId) {
+      setActionError('No library selected')
+      return
+    }
+    const id = Number(episode.id)
+    if (!Number.isInteger(id) || id <= 0) {
+      setActionError('Invalid episode')
+      return
+    }
+    setActionError('')
+    setEpisodeScanBusy(true)
+    try {
+      await startScopedScan('episode', id, selectedLibraryId)
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setEpisodeScanBusy(false)
     }
   }
 
@@ -409,6 +434,19 @@ export default function EpisodeReview() {
               }
             >
               <Icon name="close" size={13} /> Clear review
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              onClick={() => void handleScanEpisode()}
+              disabled={busy || !selectedLibraryId || episodeScanBusy || Boolean(scan?.active)}
+              title={
+                scan?.active
+                  ? `Scan active: ${scan.status}`
+                  : 'Scan episode metadata'
+              }
+            >
+              <Icon name="scan" size={13} /> Scan episode
             </button>
           </div>
           <p className="muted tiny">

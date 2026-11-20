@@ -51,6 +51,11 @@ interface LibraryValue {
   clearEpisodeReview: (episodeId: string) => Promise<EpisodeReviewOut>
   syncLibrary: () => Promise<LibrarySyncResult | null>
   startScan: () => Promise<LibraryScan | null>
+  startScopedScan: (
+    kind: 'show' | 'season' | 'episode',
+    targetId: number | string,
+    libraryId: number,
+  ) => Promise<LibraryScan | null>
   stopScan: () => Promise<void>
   createLibrary: (name: string) => Promise<Library | null>
   deleteLibrary: (libraryId: number) => Promise<boolean>
@@ -419,6 +424,41 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const startScopedScan = useCallback(
+    async (
+      kind: 'show' | 'season' | 'episode',
+      targetId: number | string,
+      libraryId: number,
+    ): Promise<LibraryScan | null> => {
+      if (!Number.isInteger(libraryId) || libraryId <= 0) {
+        setError('No library selected')
+        return null
+      }
+      const id = Number(targetId)
+      if (!Number.isInteger(id) || id <= 0) {
+        setError('Invalid scan target')
+        return null
+      }
+      try {
+        const result =
+          kind === 'show'
+            ? await api.scanShow(id, libraryId)
+            : kind === 'season'
+              ? await api.scanSeason(id, libraryId)
+              : await api.scanEpisode(id, libraryId)
+        const next = adaptScan(result)
+        setScan(next)
+        setError('')
+        return next
+      } catch (err) {
+        const message = errorMessage(err)
+        setError(message)
+        throw new Error(message)
+      }
+    },
+    [],
+  )
+
   const stopScan = useCallback(async () => {
     if (!scan?.active) return
     try {
@@ -566,6 +606,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       clearEpisodeReview,
       syncLibrary,
       startScan,
+      startScopedScan,
       stopScan,
       createLibrary,
       deleteLibrary,
@@ -594,6 +635,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     clearEpisodeReview,
     syncLibrary,
     startScan,
+    startScopedScan,
     stopScan,
     createLibrary,
     deleteLibrary,

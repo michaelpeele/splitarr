@@ -46,6 +46,7 @@ export interface Show {
   year: number
   seasons: number
   seasonNumbers: number[]
+  seasonIds: Record<number, number>
   genre: string
   overview: string
   latest: string
@@ -232,6 +233,11 @@ export function adaptShow(raw: BackendShow): Show {
   const title = raw.title || 'Untitled show'
   const seasons = Array.isArray(raw.seasons) ? raw.seasons : []
   const seasonNumbers = seasons.map(seasonNumber).filter((number) => number > 0)
+  const seasonIds: Record<number, number> = {}
+  seasons.forEach((season) => {
+    const number = seasonNumber(season)
+    if (number > 0) seasonIds[number] = season.id
+  })
   const episodes = seasons.flatMap((season) =>
     (season.episodes ?? []).map((episode) =>
       adaptEpisodeRaw(episode, seasonNumber(season) || 1),
@@ -245,6 +251,7 @@ export function adaptShow(raw: BackendShow): Show {
     year: yearFromDate(raw.first_air_date),
     seasons: seasonNumbers.length || seasons.length,
     seasonNumbers,
+    seasonIds,
     genre: 'TV series',
     overview: raw.overview ?? '',
     latest,
