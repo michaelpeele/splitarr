@@ -1,6 +1,8 @@
 from datetime import datetime
 from pydantic import BaseModel, Field, field_validator
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
+
+from services.runtime_heuristic import DEFAULT_MIN_DELTA_MINUTES, DEFAULT_MULTIPLIER
 
 
 # --- Watched Folders ---
@@ -147,7 +149,17 @@ class _CandidateStateMixin(BaseModel):
         return _normalize_candidate_state(value)
 
 
-class ShowOut(_CandidateStateMixin):
+ThresholdSource = Literal["global", "show", "season"]
+
+
+class RuntimeThresholdMixin(BaseModel):
+    runtime_multiplier: float = DEFAULT_MULTIPLIER
+    runtime_min_delta_minutes: float = DEFAULT_MIN_DELTA_MINUTES
+    runtime_multiplier_source: ThresholdSource = "global"
+    runtime_min_delta_minutes_source: ThresholdSource = "global"
+
+
+class ShowOut(_CandidateStateMixin, RuntimeThresholdMixin):
     id: int
     tmdb_id: Optional[int] = None
     title: Optional[str] = None
@@ -169,6 +181,9 @@ class LibraryEpisodeFileOut(BaseModel):
     source_key: Optional[str] = None
     source_keys: list[str] = []
     file_size: Optional[int] = None
+    duration_seconds: Optional[float] = None
+    last_probed_at: Optional[datetime] = None
+    potential_double: bool = False
     model_config = {"from_attributes": True}
 
 
@@ -182,10 +197,11 @@ class LibraryEpisodeOut(BaseModel):
     runtime_minutes: Optional[int] = None
     air_date: Optional[str] = None
     files: list[LibraryEpisodeFileOut] = []
+    potential_double: bool = False
     model_config = {"from_attributes": True}
 
 
-class LibrarySeasonOut(BaseModel):
+class LibrarySeasonOut(RuntimeThresholdMixin):
     id: int
     series_id: int
     season_number: Optional[int] = None
@@ -208,3 +224,31 @@ class ShowActionResponse(_CandidateStateMixin):
     hidden: bool
     pending_hide: bool
     model_config = {"from_attributes": True}
+
+
+# --- Runtime threshold overrides ---
+
+PositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+
+class RuntimeThresholdUpdate(BaseModel):
+    """Only supplied fields change; explicit null clears an override."""
+
+    runtime_multiplier: Optional[PositiveFloat] = None
+    runtime_min_delta_minutes: Optional[PositiveFloat] = None
+    model_config = {"extra": "forbid"}
+
+
+class ShowRuntimeThresholdOut(RuntimeThresholdMixin):
+    show_id: int
+    runtime_multiplier_override: Optional[float] = None
+    runtime_min_delta_minutes_override: Optional[float] = None
+
+
+class SeasonRuntimeThresholdOut(RuntimeThresholdMixin):
+    season_id: int
+    show_id: Optional[int] = None
+    season_runtime_multiplier_override: Optional[float] = None
+    season_runtime_min_delta_minutes_override: Optional[float] = None
+    show_runtime_multiplier_override: Optional[float] = None
+    show_runtime_min_delta_minutes_override: Optional[float] = None

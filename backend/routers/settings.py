@@ -2,6 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 from models import Setting
+from services.runtime_heuristic import positive_number
+from services.runtime_threshold import GLOBAL_THRESHOLD_DEFAULTS
 import json
 
 router = APIRouter()
@@ -32,6 +34,13 @@ def get_setting(key: str, db: Session = Depends(get_db)):
 
 @router.put("/{key}")
 def update_setting(key: str, value: dict, db: Session = Depends(get_db)):
+    if key in GLOBAL_THRESHOLD_DEFAULTS:
+        number = positive_number(value.get("value"))
+        if number is None:
+            raise HTTPException(
+                status_code=422, detail=f"{key} must be a positive number"
+            )
+        value = {"value": number}
     row = db.get(Setting, key)
     serialized = json.dumps(value)
     if not row:

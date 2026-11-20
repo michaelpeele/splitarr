@@ -23,8 +23,10 @@ from models import (
     Series,
     SplitJob,
 )
-from services import tmdb
+from services import runtime_threshold, tmdb
+from services.detector import probe_file_info
 from services.renamer import parse_filename
+from services.runtime_heuristic import evaluate_runtime
 from services.scanner import is_video_file
 from services.tmdb_cache import store_tv_details
 
@@ -37,6 +39,16 @@ STALE_SCAN_SECONDS = 15 * 60
 _live_workers: set[str] = set()
 
 _YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+
+
+def _file_matches_stat(episode_file: EpisodeFile, stat: os.stat_result) -> bool:
+    """True when stored size/mtime still describe the file on disk."""
+    return (
+        episode_file.file_size is not None
+        and episode_file.mtime is not None
+        and episode_file.file_size == stat.st_size
+        and abs(episode_file.mtime - stat.st_mtime) < 1e-9
+    )
 
 
 def _new_worker_token() -> str:
@@ -337,6 +349,12 @@ def _process_file(
         mapping.file_path = file_path
 
     stat = os.stat(file_path)
+    # Invalidate a cached probe before overwriting size/mtime. Otherwise a
+    # changed file would match the freshly stored stat and reuse stale data.
+    if not _file_matches_stat(episode_file, stat):
+        episode_file.duration_seconds = None
+        episode_file.last_probed_at = None
+        episode_file.potential_double = False
     episode_file.file_path = file_path
     episode_file.file_size = stat.st_size
     episode_file.mtime = stat.st_mtime
@@ -365,6 +383,92 @@ def _process_file(
     if tmdb_id is not None and details:
         return tmdb_id, details
     return None
+
+
+def _probe_runtime_files(
+    db: Session, scan_files: list[tuple], task: ScanTask
+) -> None:
+    """Probe only scanned files with TMDB runtime and persist the double flag.
+
+    Runs after pending TMDB details are applied, so runtime assigned during
+    this scan is visible. A cached probe is reused when the file is unchanged;
+    the flag is still recomputed so threshold edits take effect on next scan.
+
+    `current_file` and `heartbeat_at` track probe progress. `processed_files`
+    stays the metadata-file count, so stop semantics keep their old meaning.
+    """
+    file_paths = [item[1] for item in scan_files]
+    if not file_paths:
+        return
+    stable_keys = {item[1]: item[3] for item in scan_files}
+    global_values = runtime_threshold.get_global_threshold(db)
+    files = (
+        db.query(EpisodeFile)
+        .join(Episode, EpisodeFile.episode_id == Episode.id)
+        .filter(
+            EpisodeFile.file_path.in_(file_paths),
+            Episode.runtime_minutes.isnot(None),
+            Episode.runtime_minutes > 0,
+        )
+        .all()
+    )
+
+    for episode_file in files:
+        db.refresh(task)
+        if task.status == "cancelled":
+            break
+        task.current_file = stable_keys.get(
+            episode_file.file_path, episode_file.file_path
+        )
+        task.heartbeat_at = datetime.utcnow()
+        # Commit before ffprobe so /stop can set cancelled and be seen below.
+        db.commit()
+
+        episode = episode_file.episode
+        if episode is None or episode.season is None:
+            continue
+        threshold = runtime_threshold.resolve_threshold_for_scope(
+            db, season=episode.season, global_values=global_values
+        )
+
+        try:
+            stat = os.stat(episode_file.file_path)
+        except OSError:
+            episode_file.potential_double = False
+            continue
+
+        cached_probe = (
+            _file_matches_stat(episode_file, stat)
+            and episode_file.duration_seconds is not None
+            and episode_file.duration_seconds > 0
+            and episode_file.last_probed_at is not None
+        )
+        if cached_probe:
+            duration = float(episode_file.duration_seconds)
+        else:
+            try:
+                info = probe_file_info(episode_file.file_path)
+                duration = float(info["format"]["duration"])
+            except Exception:
+                # A failed probe is not a metadata-scan failure, but it must
+                # not leave a double flag from an earlier probe behind.
+                episode_file.potential_double = False
+                continue
+            if duration <= 0:
+                episode_file.potential_double = False
+                continue
+            episode_file.duration_seconds = duration
+            episode_file.last_probed_at = datetime.utcnow()
+
+        result = evaluate_runtime(
+            duration,
+            episode.runtime_minutes,
+            threshold.multiplier,
+            threshold.min_delta_minutes,
+        )
+        episode_file.potential_double = result.potential_double
+
+    db.commit()
 
 
 def _run_library_scan_impl(db: Session, task: ScanTask, worker_token: str) -> None:
@@ -417,6 +521,10 @@ def _run_library_scan_impl(db: Session, task: ScanTask, worker_token: str) -> No
         for tmdb_id, details in pending_details.items():
             store_tv_details(db, tmdb_id, details)
         db.commit()
+
+        db.refresh(task)
+        if task.status != "cancelled":
+            _probe_runtime_files(db, files, task)
 
     except Exception as exc:
         db.rollback()

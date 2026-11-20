@@ -21,6 +21,12 @@ _SCHEMA_ADDITIONS = {
         "pending_hide": "BOOLEAN NOT NULL DEFAULT 0",
         "candidate_state": "VARCHAR NOT NULL DEFAULT 'off'",
         "synced_at": "DATETIME",
+        "runtime_multiplier": "FLOAT",
+        "runtime_min_delta_minutes": "FLOAT",
+    },
+    "seasons": {
+        "runtime_multiplier": "FLOAT",
+        "runtime_min_delta_minutes": "FLOAT",
     },
     "episode_files": {
         "source_key": "VARCHAR",

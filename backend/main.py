@@ -6,7 +6,15 @@ from fastapi.staticfiles import StaticFiles
 import os
 
 from database import Base, SessionLocal, engine, ensure_schema
-from routers import queue, settings, folders, frames, libraries, shows
+from routers import (
+    queue,
+    settings,
+    folders,
+    frames,
+    libraries,
+    shows,
+    runtime_thresholds,
+)
 from services.library_scan import reclaim_stale_library_scans
 from services.watcher import start_watchers, stop_watchers, refresh_watchers
 
@@ -50,6 +58,12 @@ app.include_router(
     libraries.scan_router, prefix="/api/v1/library-scans", tags=["library-scans"]
 )
 app.include_router(shows.router, prefix="/api/v1/shows", tags=["shows"])
+app.include_router(
+    runtime_thresholds.shows_router, prefix="/api/v1/shows", tags=["shows"]
+)
+app.include_router(
+    runtime_thresholds.seasons_router, prefix="/api/v1/seasons", tags=["seasons"]
+)
 
 
 @app.get("/api/health")

@@ -96,6 +96,10 @@ class Series(Base):
     candidate_state = Column(String, default="off", nullable=False)
     synced_at = Column(DateTime, nullable=True)
 
+    # Nullable runtime-threshold overrides. Null means inherit from settings.
+    runtime_multiplier = Column(Float, nullable=True)
+    runtime_min_delta_minutes = Column(Float, nullable=True)
+
     seasons = relationship(
         "Season",
         back_populates="series",
@@ -111,6 +115,10 @@ class Season(Base):
     series_id = Column(Integer, ForeignKey("series.id"), nullable=False)
     season_number = Column(Integer)
     tmdb_id = Column(Integer, nullable=True)
+
+    # Null inherits the show override, then the global setting.
+    runtime_multiplier = Column(Float, nullable=True)
+    runtime_min_delta_minutes = Column(Float, nullable=True)
 
     series = relationship("Series", back_populates="seasons")
     episodes = relationship(
