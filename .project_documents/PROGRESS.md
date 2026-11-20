@@ -88,6 +88,16 @@ Work stays local. No push.
   listener remains. Recipe documented in `.project_documents/mockups/README.md`.
   `ROADMAP.md`, `CHECKPOINT.md`, and root `README.md` now reflect the local
   Phase 2 UI pass. Prod `:8010` still untouched. Local commit only. No push.
+- Step 11 (Pre-Promotion Safety Gate — backup + dry run): complete. New archive
+  `/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_125348-splitarr-phase2-promo/`.
+  Copied `backup.sh` and `restore.sh` from the prior gate and rewrote `B` paths.
+  `bash -n` passed on both scripts. Backup captured repo configs/source/data/output,
+  container and image inspect JSON, and tailscale state. `sha256sum -c manifest.sha256`
+  passed. DRY_RUN restore into `/tmp/opencode/splitarr-restore-mirror-20261120_125348`
+  passed `diff -qr`. Inventory showed prod containers `splitarr` healthy and
+  `ts-splitarr` up, `:8010` listening, health `{"status":"ok"}`, Funnel on for
+  `https://splitarr.tail0307d.ts.net`, and git head `faad20c`. Prod `:8010` untouched.
+  No prod switch applied; awaiting explicit go-ahead after gate review. No push.
 
 ## Repository layout (as captured)
 
