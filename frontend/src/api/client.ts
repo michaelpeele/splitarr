@@ -1,6 +1,14 @@
 const API_BASE = '/api/v1'
 
 export type CandidateState = 'off' | 'pending' | 'ready'
+export type ThresholdSource = 'global' | 'show' | 'season'
+
+export interface RuntimeThresholdFields {
+  runtime_multiplier: number
+  runtime_min_delta_minutes: number
+  runtime_multiplier_source: ThresholdSource
+  runtime_min_delta_minutes_source: ThresholdSource
+}
 
 export interface BackendLibrary {
   id: number
@@ -30,7 +38,7 @@ export interface BackendSyncResult {
   hidden: number
 }
 
-export interface BackendShow {
+export interface BackendShow extends RuntimeThresholdFields {
   id: number
   tmdb_id?: number | null
   title?: string | null
@@ -53,6 +61,9 @@ export interface BackendEpisodeFile {
   source_key?: string | null
   source_keys?: string[]
   file_size?: number | null
+  duration_seconds?: number | null
+  last_probed_at?: string | null
+  potential_double?: boolean
 }
 
 export interface BackendEpisode {
@@ -65,9 +76,23 @@ export interface BackendEpisode {
   runtime_minutes?: number | null
   air_date?: string | null
   files?: BackendEpisodeFile[]
+  has_files?: boolean
+  is_split?: boolean
+  potential_double?: boolean
+  approved_as_is?: boolean
+  override_point?: number | null
+  reviewed_at?: string | null
 }
 
-export interface BackendSeason {
+export interface EpisodeReviewOut {
+  id: number
+  approved_as_is: boolean
+  override_point: number | null
+  reviewed_at: string | null
+  potential_double: boolean
+}
+
+export interface BackendSeason extends RuntimeThresholdFields {
   id: number
   series_id: number
   season_number?: number | null
@@ -204,6 +229,21 @@ export const api = {
     request<BackendLibraryScan>(`/library-scans/${scanId}`),
   stopLibraryScan: (scanId: number) =>
     request<BackendLibraryScan>(`/library-scans/${scanId}/stop`, {
+      method: 'POST',
+    }),
+
+  // Episodes
+  approveAsIs: (episodeId: number) =>
+    request<EpisodeReviewOut>(`/episodes/${episodeId}/approve-as-is`, {
+      method: 'POST',
+    }),
+  overrideEpisode: (episodeId: number, selectedTime: number) =>
+    request<EpisodeReviewOut>(`/episodes/${episodeId}/override`, {
+      method: 'POST',
+      body: JSON.stringify({ selected_time: selectedTime }),
+    }),
+  clearReview: (episodeId: number) =>
+    request<EpisodeReviewOut>(`/episodes/${episodeId}/clear-review`, {
       method: 'POST',
     }),
 

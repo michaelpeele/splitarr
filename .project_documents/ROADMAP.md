@@ -58,12 +58,14 @@ produces two renamed `.mkv` outputs in the configured output folder.
 - [x] Show detail UI (backdrop, info, seasons; backend episode list)
 - [x] Show filter UI: `Candidates` default / `All` / `Hidden` with unhide
 - [x] Per-show hide UI for TV shows
-- [ ] Episode list with runtime flags and per-episode "Approve as is"
-      (UI list and flags built; backend API local `fe23a6f`; UI action wiring pending)
+- [x] Episode list with runtime flags and per-episode "Approve as is"
+      (backend API local `fe23a6f`; per-episode UI action wiring complete locally,
+      local only, not promoted)
 - [x] Episode review UI: frame thumbnails, larger selected frame, `<<` / `>>`
       navigation, and `<-` back to episode list
-- [ ] Override action from the frame/thumbnail view
-      (backend API local `fe23a6f`; UI action wiring pending)
+- [x] Override action from the frame/thumbnail view
+      (backend API local `fe23a6f`; per-episode UI action wiring complete locally,
+      local only, not promoted)
 - [ ] Scan buttons per episode/season/show
 - [x] Background library scan jobs with progress updates (local commit `b6bc5d5`)
 - [x] File metadata cache (raw TMDB JSON retained; parsed-field backfill)
@@ -78,10 +80,11 @@ raw TMDB JSON caching, library/show APIs, and two-phase hide with Sync. UI wirin
 to those APIs is complete locally and not promoted. Prod still serves the
 placeholder-screen UI. Runtime double-episode heuristic was added locally in
 `483f487` with global defaults and per-show/per-season overrides; it is not
-promoted. Per-episode action APIs were added locally in `fe23a6f`; UI action wiring,
-scoped scans, Plex OAuth, Curatarr backend wiring, and Phase 3 stay out of
-scope. Remaining follow-ons are documented in
-`.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` and await explicit go-ahead.
+promoted. Per-episode action APIs were added locally in `fe23a6f`; per-episode
+UI action wiring is complete locally and not promoted. Scoped scans, Plex OAuth,
+Curatarr backend wiring, and Phase 3 stay out of scope. Remaining follow-ons are
+documented in `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` and await
+explicit go-ahead.
 
 ## Phase 3 — Learning, Automation & Repair
 

@@ -9,6 +9,7 @@ import type {
   BackendShowDetail,
   BackendSyncResult,
   CandidateState as ApiCandidateState,
+  EpisodeReviewOut,
 } from '../api/client'
 
 export type CandidateState = ApiCandidateState
@@ -32,6 +33,10 @@ export interface Episode {
   runtime: number
   airDate: string | null
   status: EpisodeStatus
+  potentialDouble: boolean
+  approvedAsIs: boolean
+  overridePoint: number | null
+  reviewedAt: string | null
   files: EpisodeFile[]
 }
 
@@ -193,6 +198,17 @@ function adaptEpisodeRaw(raw: BackendEpisode, season: number): Episode {
     sourceKeys: file.source_keys ?? [],
     fileSize: file.file_size ?? null,
   }))
+  const potentialDouble =
+    Boolean(raw.potential_double) ||
+    (raw.files ?? []).some((file) => Boolean(file.potential_double))
+  const approvedAsIs = Boolean(raw.approved_as_is)
+  const overridePoint = raw.override_point ?? null
+  const reviewedAt = raw.reviewed_at ?? null
+  const status = reviewedAt || approvedAsIs || overridePoint !== null
+    ? 'reviewed'
+    : potentialDouble
+      ? 'potential_double'
+      : 'ready'
 
   return {
     id: String(raw.id),
@@ -203,8 +219,11 @@ function adaptEpisodeRaw(raw: BackendEpisode, season: number): Episode {
     overview: raw.overview ?? '',
     runtime: raw.runtime_minutes ?? 0,
     airDate: raw.air_date ?? null,
-    // Backend double-episode flags are not exposed yet. No client heuristics.
-    status: 'ready',
+    status,
+    potentialDouble,
+    approvedAsIs,
+    overridePoint,
+    reviewedAt,
     files,
   }
 }
@@ -268,6 +287,39 @@ export function applyShowAction(show: Show, action: BackendShowAction): Show {
     hidden: Boolean(action.hidden),
     pendingHide: Boolean(action.pending_hide),
     approved: Boolean(action.approved),
+  }
+}
+
+export function applyEpisodeReview(
+  show: Show,
+  episodeId: string,
+  review: EpisodeReviewOut,
+): Show {
+  const reviewedAt = review.reviewed_at ?? null
+  const approvedAsIs = Boolean(review.approved_as_is)
+  const overridePoint = review.override_point ?? null
+  const potentialDouble = Boolean(review.potential_double)
+  const status: EpisodeStatus =
+    reviewedAt || approvedAsIs || overridePoint !== null
+      ? 'reviewed'
+      : potentialDouble
+        ? 'potential_double'
+        : 'ready'
+
+  return {
+    ...show,
+    episodes: show.episodes.map((episode) =>
+      episode.id === episodeId
+        ? {
+            ...episode,
+            status,
+            potentialDouble,
+            approvedAsIs,
+            overridePoint,
+            reviewedAt,
+          }
+        : episode,
+    ),
   }
 }
 

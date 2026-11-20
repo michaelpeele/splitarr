@@ -288,6 +288,8 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
 .review-panel h2 { margin: 8px 0 2px; }
 .review-overview { margin-top: 6px; max-width: 720px; }
 .review-files { margin-top: 4px; overflow-wrap: anywhere; }
+.review-state { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.review-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .review-notice {
   display: flex;
   align-items: center;

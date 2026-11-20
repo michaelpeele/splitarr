@@ -454,3 +454,36 @@ Source: handoff review plus documented next-step plan.
     harness, and global auto-split marked done; per-show automation remains.
   - `PROGRESS.md`: stale Sprint 1 status and command mapping corrected.
 - Step 8 (local commit): complete. Working tree clean. No push.
+
+## Phase 2 — per-episode UI action wiring (2026-11-20)
+
+- Step 22 (typed API client): complete. Extended `frontend/src/api/client.ts`
+  with backend threshold types, episode review fields, `EpisodeReviewOut`, and
+  typed methods for `approve-as-is`, `override`, and `clear-review`. No backend
+  edits. Verification pending.
+- Step 23 (episode state adapter): complete. `frontend/src/data/library.ts`
+  now derives `status` from backend `potential_double` and review fields.
+  Added `applyEpisodeReview` for shared state patches. No client heuristics.
+  Verification pending.
+- Step 24 (state layer): complete. `frontend/src/context/LibraryContext.tsx`
+  now exposes `approveEpisodeAsIs`, `overrideEpisode`, and `clearEpisodeReview`.
+  Each action calls the typed API, patches `shows` and cached show details from
+  `EpisodeReviewOut`, clears context error on success, and rethrows on failure.
+  Verification pending.
+- Step 25 (Episode Review actions): complete. `frontend/src/pages/EpisodeReview.tsx`
+  now wires Approve as is, Override, and Clear review to the state layer.
+  Override uses the selected frame timestamp and only runs for an awaiting
+  review split job. Job status refreshes after job-changing actions. Disabled
+  actions carry explicit reason labels. Existing frame and queue actions stay.
+  Review state chips show approved-as-is, override, reviewed, and double flags.
+  Verification pending.
+- Step 26 (episode rows): complete. `frontend/src/components/molecules/EpisodeRow.tsx`
+  now shows approved-as-is, override point, reviewed, and potential double
+  state. `frontend/src/styles.css` adds compact rows for review chips/actions.
+  Verification pending.
+- Step 27 (review fixes, docs sync, verification): complete. Fixed all reviewer
+  findings: stale frames after job cancellation, override guard for reviewed
+  episodes, and empty review-state spacing. Synced ROADMAP, CHECKPOINT, README,
+  and this progress log with local UI wiring status. `make build` passed.
+  `make test` passed 80 tests with 1 warning. `make verify-sandbox` passed on
+  `:8011`/`:8012`. Prod `:8010` untouched and not promoted. No push.

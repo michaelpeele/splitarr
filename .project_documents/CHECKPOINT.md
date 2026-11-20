@@ -123,6 +123,19 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
 - `make test` passed 80 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
   Prod `:8010` unchanged and not promoted. No push.
 
+## Phase 2 per-episode UI action wiring (local, 2026-11-20)
+- Frontend-only wiring to the per-episode APIs in `fe23a6f`; no backend changes.
+- Typed client methods call `approve-as-is`, `override`, and `clear-review`.
+- Library state refreshes shows and cached show details after each action.
+- Episode Review wires all three actions. Override needs an awaiting review job
+  and uses the selected frame timestamp. Existing frame and queue actions stay.
+- Episode rows show approved-as-is, override point, reviewed, and double state.
+- Reviewer findings fixed: stale frame state after job cancellation, override
+  review guard, and empty review-state spacing.
+- `make build` passed. `make test` passed 80 tests with 1 warning.
+  `make verify-sandbox` passed on `:8011`/`:8012`.
+  Prod `:8010` untouched and not promoted. No push.
+
 ## Next Steps (in order)
 1. Decide next major step: promote local backend, UI wiring, runtime heuristic,
    and per-episode action APIs behind a new Safety Gate, implement remaining

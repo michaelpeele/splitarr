@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { api, type BackendJob, type ReviewFrame } from '../api/client';
+import { api, type BackendJob, type EpisodeReviewOut, type ReviewFrame } from '../api/client';
 import Icon from '../components/atoms/Icon';
 import ReviewFrameStrip from '../components/molecules/ReviewFrameStrip';
 import { useLibrary } from '../context/LibraryContext';
-import { findShowEpisode, type Episode, type Show } from '../data/library';
+import { applyEpisodeReview, findShowEpisode, type Episode, type Show } from '../data/library';
 import { formatTime } from '../utils/format';
 
 function errorMessage(err: unknown): string {
@@ -32,7 +32,15 @@ function nearestFrameIndex(frames: ReviewFrame[], center: number | null): number
 export default function EpisodeReview() {
   const { episodeId } = useParams();
   const navigate = useNavigate();
-  const { shows, loading: libraryLoading, loadShow, error: contextError } = useLibrary();
+  const {
+    shows,
+    loading: libraryLoading,
+    loadShow,
+    error: contextError,
+    approveEpisodeAsIs,
+    overrideEpisode,
+    clearEpisodeReview,
+  } = useLibrary();
   const [found, setFound] = useState<{ show: Show; episode: Episode } | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -83,6 +91,10 @@ export default function EpisodeReview() {
     }
   }, [episodeId, libraryLoading, loadShow, shows])
 
+  const jobLookupKey = found
+    ? [found.show.id, found.episode.id, ...found.episode.files.map((file) => file.filePath)].join('|')
+    : ''
+
   useEffect(() => {
     let cancelled = false
     setJob(null)
@@ -127,7 +139,7 @@ export default function EpisodeReview() {
     return () => {
       cancelled = true
     }
-  }, [found])
+  }, [jobLookupKey])
 
   const runAction = async (jobId: number, action: () => Promise<unknown>) => {
     setBusy(true)
@@ -172,6 +184,51 @@ export default function EpisodeReview() {
       ? `${selectedFrame.timestamp - centerTime >= 0 ? '+' : ''}${(selectedFrame.timestamp - centerTime).toFixed(1)}s`
       : 'selected frame'
   const canReview = job?.status === 'awaiting_review'
+  const alreadyReviewed = Boolean(
+    episode.reviewedAt || episode.approvedAsIs || episode.overridePoint !== null,
+  )
+  const showReviewState = Boolean(
+    episode.reviewedAt ||
+      episode.approvedAsIs ||
+      episode.overridePoint !== null ||
+      (episode.potentialDouble && !alreadyReviewed),
+  )
+
+  const applyReview = (review: EpisodeReviewOut) => {
+    setFound((current) =>
+      current
+        ? {
+            ...current,
+            show: applyEpisodeReview(current.show, current.episode.id, review),
+          }
+        : current,
+    )
+  }
+
+  const runEpisodeReviewAction = async (
+    action: () => Promise<EpisodeReviewOut>,
+    refreshJob: boolean,
+  ) => {
+    setBusy(true)
+    setActionError('')
+    try {
+      const review = await action()
+      applyReview(review)
+      if (refreshJob && job) {
+        const updatedJob = await api.getJob(job.id)
+        setJob(updatedJob)
+        if (updatedJob.status !== 'awaiting_review') {
+          setFrames([])
+          setSplitPoints([])
+          setSelected(0)
+        }
+      }
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const handleApprove = () => {
     if (!job || !canReview) return
@@ -196,6 +253,24 @@ export default function EpisodeReview() {
       return
     }
     void runAction(job.id, () => api.manualSplit(job.id, time))
+  }
+
+  const handleApproveAsIs = () => {
+    if (busy || alreadyReviewed) return
+    void runEpisodeReviewAction(() => approveEpisodeAsIs(episode.id), true)
+  }
+
+  const handleOverride = () => {
+    if (busy || alreadyReviewed || !canReview || !selectedFrame || !(selectedFrame.timestamp > 0)) return
+    void runEpisodeReviewAction(
+      () => overrideEpisode(episode.id, selectedFrame.timestamp),
+      true,
+    )
+  }
+
+  const handleClearReview = () => {
+    if (busy || !alreadyReviewed) return
+    void runEpisodeReviewAction(() => clearEpisodeReview(episode.id), false)
   }
 
   return (
@@ -255,6 +330,30 @@ export default function EpisodeReview() {
               ? episode.files.map((file) => file.filePath).join(' · ')
               : 'No linked media files'}
           </p>
+          {showReviewState && (
+            <div className="review-state">
+              {episode.approvedAsIs && (
+                <span className="status-chip approved-chip">
+                  <Icon name="check" size={12} /> Approved as is
+                </span>
+              )}
+              {episode.overridePoint !== null && (
+                <span className="status-chip">
+                  <Icon name="candidate" size={12} /> Override {formatTime(episode.overridePoint)}
+                </span>
+              )}
+              {episode.reviewedAt && (
+                <span className="status-chip muted-chip">
+                  <Icon name="check" size={12} /> Reviewed
+                </span>
+              )}
+              {episode.potentialDouble && !alreadyReviewed && (
+                <span className="status-chip warning">
+                  <Icon name="candidate" size={12} /> Potential double
+                </span>
+              )}
+            </div>
+          )}
 
           {!job && (
             <div className="review-notice" role="status">
@@ -266,6 +365,57 @@ export default function EpisodeReview() {
               <Icon name="close" size={13} /> {actionError}
             </div>
           )}
+
+          <div className="review-actions">
+            <button
+              className="ghost"
+              type="button"
+              onClick={handleApproveAsIs}
+              disabled={busy || alreadyReviewed}
+              title={
+                alreadyReviewed
+                  ? 'Clear review before approving again.'
+                  : 'Mark reviewed, clear potential double, create no split job.'
+              }
+            >
+              <Icon name="check" size={13} /> Approve as is
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              onClick={handleOverride}
+              disabled={busy || alreadyReviewed || !canReview || !selectedFrame || !(selectedFrame.timestamp > 0)}
+              title={
+                alreadyReviewed
+                  ? 'Clear review before overriding.'
+                  : !canReview
+                    ? 'Override requires a linked split job in awaiting review.'
+                    : !selectedFrame || !(selectedFrame.timestamp > 0)
+                      ? 'Select a frame with a positive timestamp.'
+                      : 'Use the selected frame timestamp for the split override.'
+              }
+            >
+              <Icon name="candidate" size={13} /> Override
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              onClick={handleClearReview}
+              disabled={busy || !alreadyReviewed}
+              title={
+                alreadyReviewed
+                  ? 'Reset approved as is, override point, and reviewed at.'
+                  : 'No review state to clear.'
+              }
+            >
+              <Icon name="close" size={13} /> Clear review
+            </button>
+          </div>
+          <p className="muted tiny">
+            {alreadyReviewed
+              ? 'Episode reviewed. Clear review before changing review state.'
+              : 'Approve as is needs no split job. Override needs an awaiting review split job.'}
+          </p>
 
           <div className={job ? '' : 'review-disabled'}>
             <ReviewFrameStrip

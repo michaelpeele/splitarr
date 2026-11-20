@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { api, type BackendShowAction } from '../api/client'
+import { api, type BackendShowAction, type EpisodeReviewOut } from '../api/client'
 import {
   adaptLibrary,
   adaptRoot,
@@ -16,6 +16,7 @@ import {
   adaptShow,
   adaptShowDetail,
   adaptSyncResult,
+  applyEpisodeReview,
   applyShowAction,
   type CandidateState,
   type Library,
@@ -45,6 +46,9 @@ interface LibraryValue {
   unhideShow: (showId: string) => Promise<void>
   approveShow: (showId: string) => Promise<void>
   unapproveShow: (showId: string) => Promise<void>
+  approveEpisodeAsIs: (episodeId: string) => Promise<EpisodeReviewOut>
+  overrideEpisode: (episodeId: string, selectedTime: number) => Promise<EpisodeReviewOut>
+  clearEpisodeReview: (episodeId: string) => Promise<EpisodeReviewOut>
   syncLibrary: () => Promise<LibrarySyncResult | null>
   startScan: () => Promise<LibraryScan | null>
   stopScan: () => Promise<void>
@@ -329,6 +333,64 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [patchShow],
   )
 
+  const patchEpisodeReview = useCallback((review: EpisodeReviewOut) => {
+    const episodeId = String(review.id)
+    const containsEpisode = (show: Show) =>
+      show.episodes.some((episode) => episode.id === episodeId)
+
+    setShows((current) =>
+      current.map((show) =>
+        containsEpisode(show) ? applyEpisodeReview(show, episodeId, review) : show,
+      ),
+    )
+
+    let changed = false
+    const nextDetails: Record<string, Show> = {}
+    Object.entries(detailsRef.current).forEach(([showId, show]) => {
+      if (containsEpisode(show)) {
+        nextDetails[showId] = applyEpisodeReview(show, episodeId, review)
+        changed = true
+      } else {
+        nextDetails[showId] = show
+      }
+    })
+    if (changed) {
+      detailsRef.current = nextDetails
+      setDetails(nextDetails)
+    }
+  }, [])
+
+  const runEpisodeReview = useCallback(
+    async (action: () => Promise<EpisodeReviewOut>): Promise<EpisodeReviewOut> => {
+      try {
+        const review = await action()
+        patchEpisodeReview(review)
+        setError('')
+        return review
+      } catch (err) {
+        setError(errorMessage(err))
+        throw err
+      }
+    },
+    [patchEpisodeReview],
+  )
+
+  const approveEpisodeAsIs = useCallback(
+    (episodeId: string) => runEpisodeReview(() => api.approveAsIs(Number(episodeId))),
+    [runEpisodeReview],
+  )
+
+  const overrideEpisode = useCallback(
+    (episodeId: string, selectedTime: number) =>
+      runEpisodeReview(() => api.overrideEpisode(Number(episodeId), selectedTime)),
+    [runEpisodeReview],
+  )
+
+  const clearEpisodeReview = useCallback(
+    (episodeId: string) => runEpisodeReview(() => api.clearReview(Number(episodeId))),
+    [runEpisodeReview],
+  )
+
   const syncLibrary = useCallback(async (): Promise<LibrarySyncResult | null> => {
     const libraryId = selectedRef.current
     if (libraryId === null) return null
@@ -499,6 +561,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       unhideShow,
       approveShow,
       unapproveShow,
+      approveEpisodeAsIs,
+      overrideEpisode,
+      clearEpisodeReview,
       syncLibrary,
       startScan,
       stopScan,
@@ -524,6 +589,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     unhideShow,
     approveShow,
     unapproveShow,
+    approveEpisodeAsIs,
+    overrideEpisode,
+    clearEpisodeReview,
     syncLibrary,
     startScan,
     stopScan,
