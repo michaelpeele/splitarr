@@ -129,8 +129,11 @@ Work stays local. No push.
   and minimal borrow plan recorded in
   `.project_documents/BACKEND_CORE_METADATA_SCAN_ANALYSIS.md`. User instruction:
   `Analysis only recorded in markdowns. ask before implementing`. No backend
-  code, schema, API, or dependency changes. Seven product decisions remain open.
-  Stop before implementation until user answers them.
+  code, schema, API, or dependency changes. Seven product decisions answered:
+  include-only library roots; show-level approval; two-phase hide with Sync;
+  parse core TMDB fields and keep raw JSON; trusted single-user LAN; one scan
+  with polling; keep completed items on stop. Analysis doc updated with decisions
+  and implementation impact. Stop before implementation until explicit go-ahead.
 
 ## Repository layout (as captured)
 
