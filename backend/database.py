@@ -28,6 +28,11 @@ _SCHEMA_ADDITIONS = {
         "runtime_multiplier": "FLOAT",
         "runtime_min_delta_minutes": "FLOAT",
     },
+    "episodes": {
+        "approved_as_is": "BOOLEAN NOT NULL DEFAULT 0",
+        "override_point": "FLOAT",
+        "reviewed_at": "DATETIME",
+    },
     "episode_files": {
         "source_key": "VARCHAR",
     },

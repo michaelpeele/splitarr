@@ -58,7 +58,13 @@ class SeriesOut(BaseModel):
 
 # --- Episodes ---
 
-class EpisodeOut(BaseModel):
+class EpisodeReviewFields(BaseModel):
+    approved_as_is: bool = False
+    override_point: Optional[float] = None
+    reviewed_at: Optional[datetime] = None
+
+
+class EpisodeOut(EpisodeReviewFields):
     id: int
     episode_number: Optional[int] = None
     title: Optional[str] = None
@@ -67,6 +73,16 @@ class EpisodeOut(BaseModel):
     air_date: Optional[str] = None
     has_files: bool = False
     is_split: bool = False
+    potential_double: bool = False
+    model_config = {"from_attributes": True}
+
+
+class EpisodeOverrideRequest(BaseModel):
+    selected_time: float = Field(gt=0, allow_inf_nan=False)
+
+
+class EpisodeReviewOut(EpisodeReviewFields):
+    id: int
     potential_double: bool = False
     model_config = {"from_attributes": True}
 
@@ -187,7 +203,7 @@ class LibraryEpisodeFileOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class LibraryEpisodeOut(BaseModel):
+class LibraryEpisodeOut(EpisodeReviewFields):
     id: int
     season_id: int
     episode_number: Optional[int] = None

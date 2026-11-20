@@ -736,6 +736,10 @@ def test_ensure_schema_backfills_old_database(tmp_path, monkeypatch):
             id INTEGER PRIMARY KEY, tmdb_id INTEGER, title VARCHAR,
             created_at DATETIME
         );
+        CREATE TABLE episodes (
+            id INTEGER PRIMARY KEY, season_id INTEGER, episode_number INTEGER,
+            title VARCHAR
+        );
         CREATE TABLE episode_files (
             id INTEGER PRIMARY KEY, episode_id INTEGER, file_path VARCHAR NOT NULL,
             source_key VARCHAR, file_size INTEGER
@@ -775,6 +779,13 @@ def test_ensure_schema_backfills_old_database(tmp_path, monkeypatch):
             "candidate_state",
             "synced_at",
         } <= series_columns
+
+        episode_columns = {row[1] for row in conn.execute("PRAGMA table_info(episodes)")}
+        assert {
+            "approved_as_is",
+            "override_point",
+            "reviewed_at",
+        } <= episode_columns
 
         scan_columns = {row[1] for row in conn.execute("PRAGMA table_info(scan_tasks)")}
         assert {"worker_id", "heartbeat_at"} <= scan_columns

@@ -1,39 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from database import get_db
-from models import SplitJob, EpisodeFile, ScanTask
+from models import SplitJob, ScanTask
 from schemas import SplitJobOut, ApproveRequest, ManualSplitRequest
 from services import splitter, scanner
-from services.detector import probe_duration
+from services.split_review import (
+    MANUAL_SPLIT_STATUSES,
+    claim_job_for_split,
+    prepare_job_approval,
+    schedule_job_split,
+    validate_split_point,
+)
 import json
 
 router = APIRouter()
-
-
-def _validate_split_point(db: Session, job: SplitJob, selected_time: float) -> None:
-    """Synchronously reject split points that fall outside the media duration."""
-    if selected_time is None or selected_time <= 0:
-        raise HTTPException(status_code=400, detail="Split point must be greater than 0 seconds")
-
-    # Prefer the duration captured during analysis; probe only when missing so
-    # the reviewer gets immediate feedback on an out-of-range pick.
-    duration = None
-    if job.episode_file_id:
-        episode_file = db.get(EpisodeFile, job.episode_file_id)
-        if episode_file and episode_file.duration_seconds:
-            duration = episode_file.duration_seconds
-
-    if duration is None:
-        try:
-            duration = probe_duration(job.source_path)
-        except Exception:
-            return  # cannot verify; the background split re-checks on its own
-
-    if selected_time >= duration - 0.5:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Split point {selected_time:.3f}s is outside the media duration ({duration:.3f}s)",
-        )
 
 
 @router.get("", response_model=list[SplitJobOut])
@@ -91,26 +71,12 @@ def approve_job(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    if job.status != "awaiting_review":
-        raise HTTPException(status_code=400, detail=f"Job is not awaiting review (current: {job.status})")
-
-    if body.selected_time is not None:
-        job.selected_point = body.selected_time
-    else:
-        points = json.loads(job.split_points_json or "[]")
-        if not points:
-            raise HTTPException(status_code=400, detail="No split points detected")
-        job.selected_point = points[0]
-
-    _validate_split_point(db, job, job.selected_point)
-
-    job.status = "processing"
-    job.error_message = None
+    prepare_job_approval(db, job, body.selected_time)
     db.commit()
 
     # BackgroundTasks runs after the response is sent. The job opens its own
     # database session so it is safe to run outside this request.
-    background_tasks.add_task(splitter.run_split, job.id)
+    schedule_job_split(background_tasks, job.id)
 
     return {"status": "processing", "selected_point": job.selected_point}
 
@@ -141,7 +107,7 @@ def manual_split(
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
 
-    if job.status not in ("pending", "analyzing", "awaiting_review"):
+    if job.status not in MANUAL_SPLIT_STATUSES:
         raise HTTPException(
             status_code=400,
             detail=f"Cannot split job in state: {job.status}",
@@ -150,14 +116,17 @@ def manual_split(
     if body.selected_time <= 0:
         raise HTTPException(status_code=400, detail="Split point must be greater than 0 seconds")
 
-    _validate_split_point(db, job, body.selected_time)
-
-    job.selected_point = body.selected_time
-    job.status = "processing"
-    job.error_message = None
+    validate_split_point(db, job, body.selected_time)
+    claim_job_for_split(
+        db,
+        job,
+        MANUAL_SPLIT_STATUSES,
+        body.selected_time,
+        bad_state_detail=lambda status: f"Cannot split job in state: {status}",
+    )
     db.commit()
 
-    background_tasks.add_task(splitter.run_split, job.id)
+    schedule_job_split(background_tasks, job.id)
 
     return {"status": "processing", "selected_point": body.selected_time}
 

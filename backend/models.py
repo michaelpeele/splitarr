@@ -140,6 +140,11 @@ class Episode(Base):
     runtime_minutes = Column(Integer, nullable=True)
     air_date = Column(String, nullable=True)
 
+    # Per-episode review state from the frame/thumbnail review flow.
+    approved_as_is = Column(Boolean, default=False, nullable=False)
+    override_point = Column(Float, nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+
     season = relationship("Season", back_populates="episodes")
     files = relationship("EpisodeFile", back_populates="episode", cascade="all, delete-orphan")
 

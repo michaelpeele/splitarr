@@ -70,6 +70,9 @@ def _episode_out(episode) -> LibraryEpisodeOut:
         air_date=episode.air_date,
         files=files,
         potential_double=any(file.potential_double for file in files),
+        approved_as_is=bool(episode.approved_as_is),
+        override_point=episode.override_point,
+        reviewed_at=episode.reviewed_at,
     )
 
 
