@@ -134,6 +134,17 @@ Work stays local. No push.
   parse core TMDB fields and keep raw JSON; trusted single-user LAN; one scan
   with polling; keep completed items on stop. Analysis doc updated with decisions
   and implementation impact. Stop before implementation until explicit go-ahead.
+- Step 15 (backend core metadata + scan implementation): complete. User gave
+  explicit `Start implementation` approval. Scope: TV only, include-only library
+  roots, show-level approval, two-phase hide with Sync, core TMDB fields with raw
+  JSON retained, trusted single-user LAN, one scan with polling, keep completed
+  items on stop. Implemented in commit `b6bc5d5`: library/root models, source-key
+  associations, env-only `TMDB_KEY`, stdlib TMDB client, raw JSON cache with
+  parsed-field backfill, library/show APIs, one library scan with heartbeat and
+  stop, and two-phase hide with Sync. All 12 first review findings and 7 final
+  review findings fixed before commit. No UI changes, no prod changes, no push.
+  `make test` passed 50 tests; `make verify-sandbox` OK on `:8011`/`:8012`. Prod
+  `:8010` untouched.
 
 ## Repository layout (as captured)
 

@@ -78,8 +78,19 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
 - Temporary mockup viewer on `:8013` was used for mobile review, then taken down.
   Recipe is in `.project_documents/mockups/README.md`.
 
+## Phase 2 backend core metadata + scan (local, 2026-11-20)
+- Commit `b6bc5d5` adds backend library metadata + scan. Scope is TV only.
+- Uses env-only `TMDB_KEY`, include-only libraries and roots, raw TMDB JSON
+  retention, parsed-field backfill, library/show APIs, one library scan with
+  polling/heartbeat/stop, and two-phase hide with Sync.
+- `make test` passed 50 tests. `make verify-sandbox` passed on `:8011`/`:8012`.
+  Prod `:8010` was not changed or promoted. No UI changes. No push.
+- Backend follow-ons remain: runtime double-episode heuristic, per-episode
+  actions, UI wiring, and Plex/Curatarr integration.
+
 ## Next Steps (in order)
-1. Decide next major step: start Phase 2 backend/TMDB work or keep UI-only. Requires user decision.
+1. Decide next major step: promote backend metadata + scan behind a new Safety
+   Gate, continue backend follow-ons, or do another UI pass. Requires user decision.
 2. Per-show automation remains deferred to Phase 3.
 3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.

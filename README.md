@@ -10,6 +10,7 @@ Splitarr is a self-hosted web application for splitting dual-episode video files
 - ✂️ **Lossless splitting** – fast `-c copy` cuts with no quality loss
 - 🏷️ **Sonarr-style renaming** – automatically renames output files (e.g., `Show.S01E01.mkv`, `Show.S01E02.mkv`)
 - ⚙️ **Settings UI** – manage watch folders, output folder, and automation toggles
+- 📺 **TV library metadata scan** – local backend scan stores show, season, and episode metadata with raw TMDB JSON caching
 - 🐳 **Docker deployment** – one-command install via docker-compose
 
 ## Quick Start
@@ -51,7 +52,7 @@ The Tailscale sidecar publishes host port `8010` to container port `8000`.
 ## Verification
 
 ```bash
-make check           # 29 tests + frontend build
+make check           # 50 tests + frontend build
 make verify-sandbox  # full sandbox checks on :8011/:8012; prod on :8010 untouched
 ```
 
@@ -63,9 +64,14 @@ The Phase 2 UI-first TV library pass was promoted to `:8010` on 2026-11-20 after
 the Pre-Promotion Safety Gate and sandbox checks. Approved mockups live in
 `.project_documents/mockups/`.
 
+Backend core metadata + scan exists locally in commit `b6bc5d5` and is not
+promoted. It uses optional `TMDB_KEY`, include-only libraries, raw TMDB JSON
+caching, library/show APIs, and two-phase hide with Sync. Runtime
+double-episode flagging, per-episode actions, and UI wiring remain pending.
+
 ## Roadmap
 
-- [ ] TMDB metadata integration (posters, episode details)
+- [x] TMDB backend metadata integration (local; UI wiring pending)
 - [ ] Per-show learning + auto-split profiles
 - [ ] Sonarr/Plex API integration
 - [ ] Episode history/lineage view
