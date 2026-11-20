@@ -487,3 +487,32 @@ Source: handoff review plus documented next-step plan.
   and this progress log with local UI wiring status. `make build` passed.
   `make test` passed 80 tests with 1 warning. `make verify-sandbox` passed on
   `:8011`/`:8012`. Prod `:8010` untouched and not promoted. No push.
+
+## Phase 2 — scoped library scan backend (2026-11-20)
+
+- Step 28 (task choice and decisions): complete. Docs had no explicit next-step
+  choice. User chose backend follow-ons. Follow-ons 1 and 2 are already in
+  `ac40597`. User explicitly overrode the no-scoped-scans constraint and
+  approved Follow-on 3, backend/API only. Decisions: require explicit
+  `library_id` for scoped scans; keep one global active scan; reuse
+  `GET /api/v1/library-scans/{id}` for progress, stop, heartbeat, and stale
+  reclaim. Plex/Curatarr stays out of scope. Implementation pending.
+
+- Step 29 (implementation and verification): complete. Added nullable
+  `library_id`, `target_scope`, and `target_id` to `ScanTask` with schema
+  migration. Added `ScopedScanRequest` and three scoped scan endpoints. Scoped
+  scans keep `scope='library'` so the shared one-active guard, progress, stop,
+  heartbeat, and stale reclaim stay intact. Scoped targets resolve through
+  `EpisodeFileSource` inside the explicit library. Added tests for show, season,
+  and episode scope, missing/unknown library, no-files-in-library, and the
+  active-scan guard. `make build` passed. `make test` passed 87 tests with 1
+  warning. `make verify-sandbox` passed on `:8011`/`:8012`. Prod `:8010`
+  untouched and not promoted. No push.
+
+- Step 30 (review fixes and final verification): complete. Diff review found
+  three risks. Scoped scans now include on-disk files that match the target
+  show/season/episode but lack an `EpisodeFileSource` row. Test teardown now
+  deletes only Series created by its fixture. Added tests for stop/cancel
+  keeping completed items and for new unscanned files. `make build` passed.
+  `make test` passed 89 tests with 1 warning. `make verify-sandbox` passed on
+  `:8011`/`:8012`. Prod `:8010` untouched. No push.

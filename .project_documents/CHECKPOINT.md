@@ -90,7 +90,8 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
   `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md`: runtime double-episode
   heuristic, per-episode actions, scoped scans, and separate Plex/Curatarr
   design. Runtime heuristic implemented locally in `483f487`; per-episode action
-  APIs in `fe23a6f`. Scoped scans and Plex/Curatarr await explicit go-ahead.
+  APIs in `fe23a6f`; scoped scan APIs implemented locally in the current
+  uncommitted slice. Plex/Curatarr awaits explicit go-ahead.
 
 ## Phase 2 UI wiring (local, 2026-11-20)
 - Approved UI wired to local backend library/root/show/scan and split-review
@@ -136,11 +137,25 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
   `make verify-sandbox` passed on `:8011`/`:8012`.
   Prod `:8010` untouched and not promoted. No push.
 
+## Phase 2 scoped library scan APIs (local, 2026-11-20)
+- Added `POST /api/v1/shows/{id}/scan`, `POST /api/v1/seasons/{id}/scan`, and
+  `POST /api/v1/episodes/{id}/scan`. Backend/API only; no UI buttons.
+- Every scoped request requires an explicit `library_id`. Missing id returns
+  422; unknown library returns 404; target with no files in that library
+  returns 400.
+- Scoped targets resolve to `EpisodeFileSource` keys inside that library.
+- Scoped scans keep `ScanTask.scope='library'` so the existing one-global-active
+  guard, progress endpoint, stop, heartbeat, and stale reclaim stay intact.
+- `ScanTask` records `library_id`, `target_scope`, and `target_id`.
+- `make build` passed. `make test` passed 89 tests with 1 warning.
+  `make verify-sandbox` passed on `:8011`/`:8012`. Prod `:8010` untouched.
+  No push.
+
 ## Next Steps (in order)
 1. Decide next major step: promote local backend, UI wiring, runtime heuristic,
-   and per-episode action APIs behind a new Safety Gate, implement remaining
-   documented backend follow-ons, or do another UI pass. Requires user decision.
-   Remaining follow-on code waits for explicit go-ahead.
+   per-episode action APIs, and scoped scan APIs behind a new Safety Gate, or do
+   another UI pass. Requires user decision. Plex/Curatarr needs its own design
+   pass and Safety Gate before code.
 2. Per-show automation remains deferred to Phase 3.
 3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.

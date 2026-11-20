@@ -15,6 +15,7 @@ from routers import (
     shows,
     runtime_thresholds,
     episodes,
+    scoped_scans,
 )
 from services.library_scan import reclaim_stale_library_scans
 from services.watcher import start_watchers, stop_watchers, refresh_watchers
@@ -66,6 +67,7 @@ app.include_router(
     runtime_thresholds.seasons_router, prefix="/api/v1/seasons", tags=["seasons"]
 )
 app.include_router(episodes.router, prefix="/api/v1/episodes", tags=["episodes"])
+app.include_router(scoped_scans.router, tags=["scoped-scans"])
 
 
 @app.get("/api/health")

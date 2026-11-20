@@ -25,6 +25,69 @@ scan_router = APIRouter()
 _scan_start_lock = threading.Lock()
 
 
+class ScanStartConflict(Exception):
+    """Raised when another metadata scan is already pending or running."""
+
+
+def create_scan_task(
+    db: Session,
+    *,
+    library_id: int,
+    target_scope: str = "library",
+    target_id=None,
+) -> ScanTask:
+    """Create the one active metadata scan. Shared by library and scoped starts."""
+    with _scan_start_lock:
+        # Orphaned tasks from a crash must not block every later scan.
+        library_scan.reclaim_stale_library_scans(db)
+        active = (
+            db.query(ScanTask)
+            .filter(
+                ScanTask.scope == "library",
+                ScanTask.status.in_(["pending", "running"]),
+            )
+            .first()
+        )
+        if active:
+            raise ScanStartConflict()
+
+        task = ScanTask(
+            scope="library",
+            scope_id=library_id,
+            library_id=library_id,
+            target_scope=target_scope,
+            target_id=target_id,
+            status="pending",
+        )
+        db.add(task)
+        try:
+            # The partial unique index is the real one-scan-at-a-time guard;
+            # the lock only narrows the race inside this process.
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise ScanStartConflict()
+        db.refresh(task)
+        return task
+
+
+def launch_scan(background_tasks: BackgroundTasks, task_id: int) -> None:
+    """Run the worker on its own DB session."""
+
+    def run(scan_id: int):
+        from database import SessionLocal
+
+        worker_db = SessionLocal()
+        try:
+            worker_task = worker_db.get(ScanTask, scan_id)
+            if worker_task:
+                library_scan.run_library_scan(worker_db, worker_task)
+        finally:
+            worker_db.close()
+
+    background_tasks.add_task(run, task_id)
+
+
 @router.get("", response_model=list[LibraryOut])
 def list_libraries(db: Session = Depends(get_db)):
     return db.query(Library).order_by(Library.id).all()
@@ -145,46 +208,11 @@ def start_library_scan(
     if not db.get(Library, library_id):
         raise HTTPException(status_code=404, detail="Library not found")
 
-    with _scan_start_lock:
-        # Orphaned tasks from a crash must not block every later scan.
-        library_scan.reclaim_stale_library_scans(db)
-        active = (
-            db.query(ScanTask)
-            .filter(
-                ScanTask.scope == "library",
-                ScanTask.status.in_(["pending", "running"]),
-            )
-            .first()
-        )
-        if active:
-            raise HTTPException(status_code=409, detail="A library scan is already active")
-
-        task = ScanTask(scope="library", scope_id=library_id, status="pending")
-        db.add(task)
-        try:
-            # The partial unique index is the real one-scan-at-a-time guard;
-            # the lock only narrows the race inside this process.
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            raise HTTPException(
-                status_code=409, detail="A library scan is already active"
-            )
-        db.refresh(task)
-        task_id = task.id
-
-    def run(scan_id: int):
-        from database import SessionLocal
-
-        worker_db = SessionLocal()
-        try:
-            worker_task = worker_db.get(ScanTask, scan_id)
-            if worker_task:
-                library_scan.run_library_scan(worker_db, worker_task)
-        finally:
-            worker_db.close()
-
-    background_tasks.add_task(run, task_id)
+    try:
+        task = create_scan_task(db, library_id=library_id)
+    except ScanStartConflict:
+        raise HTTPException(status_code=409, detail="A library scan is already active")
+    launch_scan(background_tasks, task.id)
     return task
 
 

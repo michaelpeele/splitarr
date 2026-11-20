@@ -4,7 +4,8 @@ Date: 2026-11-20
 
 Status: analysis complete. Runtime heuristic slice implemented locally in
 `483f487`. Per-episode action APIs implemented locally in `fe23a6f`. UI action
-wiring, scoped scans, and Plex/Curatarr await separate decisions.
+wiring and scoped scan APIs are implemented locally in the current uncommitted
+slice. Plex/Curatarr awaits a separate decision.
 
 User sequence: proceed with backend follow-ons, document first if needed, ask
 before implementation, then ask separately about promotion.
@@ -199,7 +200,8 @@ Support scan actions for one episode, one season, or one show.
   - `POST /api/v1/episodes/{id}/scan`
 - Resolve each scope to source keys already stored in `EpisodeFileSource`.
 - Reuse library scan progress, stop, heartbeat, and stale reclaim.
-- Set `ScanTask.scope` and `scope_id` to the requested scope.
+- Keep `ScanTask.scope='library'` for all metadata scans. Record the requested
+  target in `ScanTask.target_scope`/`target_id` and the library in `library_id`.
 - Keep completed items on stop, matching the settled stop semantics.
 - Resolve library from the selected source association. If a show spans more
   than one library, require a library id or apply to all active libraries.
@@ -213,12 +215,21 @@ Support scan actions for one episode, one season, or one show.
 - Scoped scans respect one-active-scan guard and stop behavior.
 - Ambiguous multi-library scope returns a clear error.
 
-### Decisions needed
+### Approved decisions (2026-11-20)
 
-1. Require explicit `library_id` for scoped scans?
-2. Allow one active scan across all libraries, or one per library?
-3. Should scoped scans reuse the same `GET /api/v1/library-scans/{id}`
-   progress endpoint?
+- Scope: backend and API only. No UI buttons in this slice.
+- Require an explicit `library_id` on every scoped scan request. A missing or
+  invalid library id returns a clear error. No inference from source
+  association.
+- Keep the existing one-global-active-scan guard. Any active scan blocks all
+  other scans, scoped or library-wide.
+- Scoped scans reuse `GET /api/v1/library-scans/{id}` for progress and the
+  existing stop, heartbeat, and stale reclaim paths.
+- Keep completed items on stop, matching settled stop semantics.
+- Keep split scan and queue behavior intact. TV only. No Plex/Curatarr,
+  Phase 3, promotion, or push.
+- Implementation approved by user on 2026-11-20. Explicit scoped-scan constraint
+  override recorded in `PROGRESS.md` Step 28.
 
 ## Follow-on 4 — Plex/Curatarr integration
 

@@ -141,6 +141,10 @@ class LibraryScanOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ScopedScanRequest(BaseModel):
+    library_id: int
+
+
 class SyncResult(BaseModel):
     synced: int
     hidden: int

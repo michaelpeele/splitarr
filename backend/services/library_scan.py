@@ -115,6 +115,82 @@ def series_ids_for_library(db: Session, library_id: int) -> list[int]:
     return [row[0] for row in rows]
 
 
+def _target_object(db: Session, target_scope: str, target_id: int):
+    model = {"show": Series, "season": Season, "episode": Episode}.get(target_scope)
+    return db.get(model, target_id) if model else None
+
+
+def _title_key(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (value or "").casefold())
+
+
+def source_keys_for_target(
+    db: Session,
+    library_id: int,
+    target_scope: str,
+    target_id: int,
+    *,
+    target=None,
+    candidates=None,
+) -> list[str]:
+    """Stable source keys for one show/season/episode inside a library.
+
+    Includes on-disk files that parse to the target even when they have no
+    EpisodeFileSource row yet. New files must be scanned, not skipped.
+    """
+    root_ids = _root_ids(db, library_id)
+    if not root_ids or target_scope not in ("show", "season", "episode"):
+        return []
+    query = (
+        db.query(EpisodeFileSource.source_key)
+        .join(EpisodeFile)
+        .join(Episode)
+        .join(Season)
+        .filter(EpisodeFileSource.library_root_id.in_(root_ids))
+    )
+    if target_scope == "show":
+        query = query.filter(Season.series_id == target_id)
+    elif target_scope == "season":
+        query = query.filter(Season.id == target_id)
+    else:
+        query = query.filter(Episode.id == target_id)
+    keys = [row[0] for row in query.distinct().all()]
+
+    if target is None:
+        target = _target_object(db, target_scope, target_id)
+    if target is None:
+        return keys
+    if target_scope == "show":
+        series, season_number, episode_number = target, None, None
+    elif target_scope == "season":
+        series, season_number, episode_number = target.series, target.season_number, None
+    else:
+        series = target.season.series
+        season_number = target.season.season_number
+        episode_number = target.episode_number
+    if series is None:
+        return keys
+
+    if candidates is None:
+        library = db.get(Library, library_id)
+        candidates = _collect_files(db, library) if library else []
+    for _, file_path, _, stable_key in candidates:
+        if stable_key in keys:
+            continue
+        parsed = parse_filename(os.path.basename(file_path))
+        if parsed is None:
+            continue
+        parsed_title, parsed_season, parsed_episodes = parsed
+        if _title_key(parsed_title) != _title_key(series.title):
+            continue
+        if season_number is not None and parsed_season != season_number:
+            continue
+        if episode_number is not None and episode_number not in (parsed_episodes or []):
+            continue
+        keys.append(stable_key)
+    return keys
+
+
 def show_has_library(db: Session, show_id: int) -> bool:
     """True when a show still has at least one active library association."""
     row = (
@@ -473,7 +549,7 @@ def _probe_runtime_files(
 
 def _run_library_scan_impl(db: Session, task: ScanTask, worker_token: str) -> None:
     task_id = task.id
-    library_id = task.scope_id
+    library_id = task.library_id or task.scope_id
     lookup_cache: dict = {}
     pending_details: dict[int, dict] = {}
     failures = 0
@@ -492,6 +568,20 @@ def _run_library_scan_impl(db: Session, task: ScanTask, worker_token: str) -> No
             raise RuntimeError(f"Library {library_id} no longer exists")
 
         files = _collect_files(db, library)
+        target_scope = task.target_scope or "library"
+        if target_scope != "library":
+            target = _target_object(db, target_scope, task.target_id)
+            allowed = set(
+                source_keys_for_target(
+                    db,
+                    library_id,
+                    target_scope,
+                    task.target_id,
+                    target=target,
+                    candidates=files,
+                )
+            )
+            files = [item for item in files if item[3] in allowed]
         task.total_files = len(files)
         db.commit()
 

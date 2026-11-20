@@ -52,7 +52,7 @@ The Tailscale sidecar publishes host port `8010` to container port `8000`.
 ## Verification
 
 ```bash
-make check           # 50 tests + frontend build
+make check           # 89 tests + frontend build
 make verify-sandbox  # full sandbox checks on :8011/:8012; prod on :8010 untouched
 ```
 
@@ -70,13 +70,17 @@ caching, library/show APIs, and two-phase hide with Sync. UI wiring to those
 APIs is complete locally and not promoted. Runtime double-episode flagging was
 added locally in `483f487` with global defaults and per-show/per-season
 overrides. Per-episode action APIs were added locally in `fe23a6f`; per-episode
-UI action wiring is complete locally. None of this local work is promoted.
+UI action wiring is complete locally. Scoped scan APIs for one show, season, or
+episode were added locally in the current uncommitted slice with a required
+`library_id` and the shared one-active-scan guard. None of this local work is
+promoted.
 
 ## Roadmap
 
 - [x] TMDB backend metadata integration (local; UI wired)
 - [x] Runtime double-episode flagging (local; not promoted)
 - [x] Per-episode review APIs and UI wiring (local; not promoted)
+- [x] Scoped scan APIs for show/season/episode (local; not promoted)
 - [ ] Per-show learning + auto-split profiles
 - [ ] Sonarr/Plex API integration
 - [ ] Episode history/lineage view

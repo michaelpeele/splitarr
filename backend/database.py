@@ -39,6 +39,9 @@ _SCHEMA_ADDITIONS = {
     "scan_tasks": {
         "worker_id": "VARCHAR",
         "heartbeat_at": "DATETIME",
+        "library_id": "INTEGER",
+        "target_scope": "VARCHAR",
+        "target_id": "INTEGER",
     },
 }
 

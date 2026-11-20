@@ -260,6 +260,11 @@ class ScanTask(Base):
     id = Column(Integer, primary_key=True)
     scope = Column(String)  # episode | season | show | folder
     scope_id = Column(Integer, nullable=True)
+    # Metadata scans keep scope='library' for the shared one-active guard.
+    # These columns record the optional show/season/episode target.
+    library_id = Column(Integer, nullable=True)
+    target_scope = Column(String, nullable=True)  # library | show | season | episode
+    target_id = Column(Integer, nullable=True)
     status = Column(String, default="pending")  # pending | running | completed | failed | cancelled
     total_files = Column(Integer, default=0)
     processed_files = Column(Integer, default=0)
