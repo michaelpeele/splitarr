@@ -1,6 +1,6 @@
 # Splitarr favicon concepts — static review
 
-Static mockups only. No app files changed. No icon applied.
+Design #4 App Tile approved and applied. Final favicon assets and head tags are live in the app.
 
 Gallery: `/mockups/favicon/` (sandbox: `http://localhost:8011/mockups/favicon/`).
 
@@ -29,7 +29,7 @@ Every board shows the mark at browser sizes 16 px, 32 px, 64 px and as an iOS ho
 
 Flat shapes only. No gradients, movie logos, anime themes, or cream/gold styling.
 
-## Planned `frontend/index.html` head tags (apply only after approval)
+## Applied `frontend/index.html` head tags
 
 ```html
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -40,11 +40,11 @@ Flat shapes only. No gradients, movie logos, anime themes, or cream/gold styling
 <meta name="apple-mobile-web-app-title" content="Splitarr" />
 ```
 
-Approved concept becomes `frontend/public/favicon.svg` (or the matching SVG exported to PNG for `frontend/public/apple-touch-icon.png`). No tag or asset lands in the app before explicit approval.
+Approved concept #4 App Tile is now `frontend/public/favicon.svg` and `frontend/public/apple-touch-icon.png`. The head tags above are applied.
 
-## Approval flow
+## Approval flow (complete)
 
 1. Open `/mockups/favicon/`.
 2. Tick **Approve** for each preferred option, or **Select all**.
 3. Click **Copy approval list** and paste the result in review.
-4. After approval, convert the winning board's icon to final favicon assets and add the head tags above.
+4. Completed: converted the winning board's icon to final favicon assets and added the head tags above.

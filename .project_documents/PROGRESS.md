@@ -620,3 +620,27 @@ Source: handoff review plus documented next-step plan.
   guard matrix 12 cases, session ownership, observer, watchdog scan. Restarted
   the preview server on `0.0.0.0:8011`; gallery, PNG, and MagicDNS returned
   HTTP 200. Prod on 8010 untouched. No app files changed. No push.
+- Step 47 (apply approved App Tile favicon): complete. User approved concept #4
+  App Tile with film-strip perforations. Copied the approved `#ico` artwork to
+  `frontend/public/favicon.svg` at 64 × 64 with viewBox `0 0 64 64`. Added the
+  six Curatarr-style head tags to `frontend/index.html`: SVG icon, Apple touch
+  icon, theme color, web-app capable, black-translucent status bar, and app
+  title. Updated the mockup README to mark the tags applied. Generated
+  `frontend/public/apple-touch-icon.png`; first output occupied only the top
+  64 × 64 px of the 180 × 180 canvas, so regenerated it from a scaled copy of
+  the approved SVG to fill the full tile with transparent rounded corners.
+  Verified PNG dimensions and opaque center pixels. No other app files changed.
+- Step 48 (favicon diff review): complete. `git diff --check` clean. Reviewed
+  `favicon.svg` against the approved `#ico` symbol: tile, border, blocks,
+  perforations, and scissor match exactly. Confirmed six head tags use the
+  requested paths and values. Confirmed `apple-touch-icon.png` is 180 × 180
+  RGBA with the mark scaled across the full canvas. No behavioral fix needed.
+- Step 49 (favicon verification): complete. `make build` passed: `tsc` +
+  `vite build`, 70 modules, no errors. `make test` passed: 89 tests, one anyio
+  deprecation warning. Paused the Tailnet preview listener to free port 8011.
+  `make verify-sandbox` then passed on ports 8011/8012: scan DB checks, guard
+  matrix 12 cases, session ownership, observer, and watchdog scan. Restarted
+  the preview server on `0.0.0.0:8011` with `--directory frontend/public`.
+  Root, `/favicon.svg`, `/apple-touch-icon.png`, `/mockups/favicon/`, and
+  MagicDNS URLs returned HTTP 200. Prod on 8010 untouched. No push. No
+  promotion; separate Safety Gate approval still required.
