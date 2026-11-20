@@ -49,7 +49,7 @@ produces two renamed `.mkv` outputs in the configured output folder.
       `utils/`, `navigation.ts`, `context/`, and `data/`. Commit `7b89c45`.
 - [x] **Curatarr-like library UI** — UI-only pass complete 2026-11-20. Mockups
       approved before build. Splitarr dark palette and TV-only scope retained.
-      Commit `7b89c45`. Prod `:8010` not promoted.
+      Commit `7b89c45`. Promoted to `:8010` on 2026-11-20 after Safety Gate.
 
 ## Phase 2 — Library & TMDB Integration
 
@@ -71,6 +71,8 @@ produces two renamed `.mkv` outputs in the configured output folder.
 UI-only Phase 2 pass completed 2026-11-20 in commit `7b89c45`: Library, Show
 Detail, Episode Review, Settings, Updates, Activity, and Log are placeholder
 screens. No TMDB, backend, Plex OAuth, Curatarr wiring, or Phase 3 behavior.
+Promoted to prod after Safety Gate; LAN, tailnet HTTPS, Funnel, deep links, and
+served bundle hash verified.
 
 ## Phase 3 — Learning, Automation & Repair
 

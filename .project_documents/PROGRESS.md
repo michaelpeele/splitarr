@@ -97,7 +97,21 @@ Work stays local. No push.
   passed `diff -qr`. Inventory showed prod containers `splitarr` healthy and
   `ts-splitarr` up, `:8010` listening, health `{"status":"ok"}`, Funnel on for
   `https://splitarr.tail0307d.ts.net`, and git head `faad20c`. Prod `:8010` untouched.
-  No prod switch applied; awaiting explicit go-ahead after gate review. No push.
+  No prod switch applied during gate prep; go-ahead logged in Step 12. No push.
+- Step 12 (promotion + verification): complete. User confirmed prod switch.
+  Ran `docker compose up -d --build` from repo root. `splitarr` recreated and
+  healthy; `ts-splitarr` unchanged. New image
+  `sha256:9ad6824fadf3f09f29f1f71b78c8e9994f117a9181d7fcf5d187d8c0782e8893`.
+  Old served bundle was `/assets/index-zpdW60r9.js`; new served bundle is
+  `/assets/index-wPMSnV_6.js` with CSS `/assets/index-DXXZ4dEz.css`. Served hashes
+  match local `frontend/dist`: JS `1b10f3c721673a7e48453b190c5d4dc7da06691401598f42cd3c2b91c2760c30`,
+  CSS `57539c46210f95655d5bc899f41ce69fa1a48cdd1d2fd3f8a48e72794416c099`.
+  LAN `:8010` and tailnet HTTPS both returned health `{"status":"ok"}` and index
+  hash `51f21bf67f531ad891f968cb66c3b43c7941b34d58a078eeacacc0e3bb655295`.
+  Deep links `/updates`, `/settings`, `/shows/alpha-station`, and `/queue`
+  returned the same new index. Tailscale Funnel is on for
+  `https://splitarr.tail0307d.ts.net`. No mutating E2E scan run. Docs synced.
+  Local commit only. No push.
 
 ## Repository layout (as captured)
 
