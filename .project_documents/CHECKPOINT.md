@@ -183,16 +183,35 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
   Backup, manifest check, and restore dry run passed. LAN and tailnet health OK.
   Funnel and served bundle hash verified. No push.
 
+## Apple icon artwork scale adjustment (promoted, 2026-11-21)
+
+- Applied a 1.12× artwork scale around the center of the 64 × 64 icon. Dark tile
+  and green border stayed unchanged. Film-strip blocks, perforations, and
+  scissor artwork fill more of the 180 × 180 Apple tile; light-mark bbox grew
+  from 146 × 110 px to 164 × 124 px with no clipping.
+- Updated `frontend/public/favicon.svg`, `frontend/public/apple-touch-icon.png`,
+  and the matching App Tile mockup SVG/PNG. `make build`, `make test`
+  (89 passed), and `make verify-sandbox` passed.
+- Promoted to prod `:8010` after explicit user approval and a fresh Safety Gate.
+  Gate folder:
+  `/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_015402-splitarr-icon-scale-promo/`.
+  Backup, manifest check, and restore dry run passed. `splitarr` was recreated
+  as `7acb6eb32951`; `ts-splitarr` stayed unchanged. LAN and tailnet health OK.
+  Funnel intact. Served PNG hash `a6d984ca1b05908846a321c3324ad61ac49dd3dd40eaf32e9c2a9b52c28ea551`;
+  served SVG hash `2932818feeb602b6ce858922027c13e4e730c3b87b5602713111a46d5e5938de`.
+  No push.
+
 ## Next Steps (in order)
-1. Validate the promoted scoped scan UI and the favicon/Apple web-app icon on
-   prod `:8010`, then decide next major step. Plex/Curatarr needs its own design
-   pass and Safety Gate before code.
+1. Validate the promoted scoped scan UI and the enlarged favicon/Apple web-app
+   icon on prod `:8010`, then decide next major step. Plex/Curatarr needs its own
+   design pass and Safety Gate before code.
 2. Per-show automation remains deferred to Phase 3.
 3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.
-4. Rollback (latest): `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo/restore.sh`.
-   Previous rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/restore.sh`.
-   Older rollback: `bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_125348-splitarr-phase2-promo/restore.sh`.
+4. Rollback (latest): `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_015402-splitarr-icon-scale-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_015402-splitarr-icon-scale-promo/restore.sh`.
+   Previous rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo/restore.sh`.
+   Older rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/restore.sh`.
+   Legacy rollback: `bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_125348-splitarr-phase2-promo/restore.sh`.
    Oldest rollback: `bash .../20261120_034527-splitarr-promo/restore.sh`.
 
 ## Known Limitations (accepted)

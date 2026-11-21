@@ -76,6 +76,8 @@ screens. Backend core metadata + scan, UI wiring, runtime heuristic, per-episode
 APIs/UI, scoped scan APIs, and scoped scan UI were promoted to prod `:8010` in
 commit `1948b87` after a user-approved Safety Gate. Favicon and Apple web-app
 tags from `d5163d1` were promoted on 2026-11-21 after a separate Safety Gate.
+The enlarged Apple icon artwork from `f7c749c` was promoted the same day after
+another Safety Gate.
 LAN, tailnet HTTPS, Funnel, served bundle hash, and icon MIME/hashes verified.
 Scoped scan controls use explicit `library_id`,
 one global active scan, and shared progress/stop. Plex OAuth, Curatarr backend

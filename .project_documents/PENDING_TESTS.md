@@ -1,6 +1,6 @@
 # Splitarr — Pending Tests
 
-> Last updated: 2026-11-21 (favicon promotion verified).
+> Last updated: 2026-11-21 (favicon promotion and scaled Apple icon promotion verified).
 
 ## How to run the automated suite
 
@@ -76,10 +76,16 @@ via trap. Latest run passed: `verify-sandbox: OK`.
   dist. LAN `:8010` and tailnet returned 200 with `image/png`,
   `image/svg+xml`, and matching hashes. Bundle hash matched the container;
   Funnel proxy stayed intact.
+- [x] **Scaled Apple icon promotion** (2026-11-21) — artwork scaled 1.12× inside
+  the unchanged tile and border. LAN `:8010` and tailnet returned 200 with PNG
+  hash `a6d984ca1b05908846a321c3324ad61ac49dd3dd40eaf32e9c2a9b52c28ea551`
+  and SVG hash `2932818feeb602b6ce858922027c13e4e730c3b87b5602713111a46d5e5938de`.
+  Exact Apple tag, bundle hash, container hashes, health, and Funnel proxy
+  verified. No push.
 
 ## Standing rule
 
 The Pre-Promotion Safety Gate (plan §6) must be executed before any production
 change: `backup.sh` + `restore.sh`, inventory, dry-run verification. Latest
 gate folder:
-`/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo/`.
+`/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_015402-splitarr-icon-scale-promo/`.
