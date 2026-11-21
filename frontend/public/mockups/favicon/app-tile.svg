@@ -2,19 +2,21 @@
   <defs><symbol id="ico" viewBox="0 0 64 64">
       <rect width="64" height="64" rx="14" fill="#0d0d0d"/>
       <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#2e7d32" stroke-width="2"/>
-      <rect x="7" y="23" width="16" height="19" rx="2" fill="#1a1a1a" stroke="#e0e0e0" stroke-width="2"/>
-      <rect x="9" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="13" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="17" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
-      <rect x="9" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="13" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="17" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
-      <rect x="41" y="23" width="16" height="19" rx="2" fill="#1a1a1a" stroke="#e0e0e0" stroke-width="2"/>
-      <rect x="43" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="47" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="51" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
-      <rect x="43" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="47" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="51" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
-      <g transform="translate(6.4 6.4) scale(0.8)"><path d="M32 31 L17 8 L23 7 L35 28 Z" fill="#e0e0e0"/>
-      <path d="M32 31 L47 8 L41 7 L29 28 Z" fill="#e0e0e0"/>
-      <path d="M32 31 L23 46" stroke="#e0e0e0" stroke-width="4" stroke-linecap="round"/>
-      <path d="M32 31 L41 46" stroke="#e0e0e0" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="20.5" cy="50" r="4.6" fill="none" stroke="#e0e0e0" stroke-width="3.2"/>
-      <circle cx="43.5" cy="50" r="4.6" fill="none" stroke="#e0e0e0" stroke-width="3.2"/>
-      <circle cx="32" cy="31" r="2.5" fill="#2e7d32"/></g>
+      <g transform="translate(32 32) scale(1.12) translate(-32 -32)">
+        <rect x="7" y="23" width="16" height="19" rx="2" fill="#1a1a1a" stroke="#e0e0e0" stroke-width="2"/>
+        <rect x="9" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="13" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="17" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
+        <rect x="9" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="13" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="17" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
+        <rect x="41" y="23" width="16" height="19" rx="2" fill="#1a1a1a" stroke="#e0e0e0" stroke-width="2"/>
+        <rect x="43" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="47" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="51" y="25.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
+        <rect x="43" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="47" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/><rect x="51" y="37.5" width="3" height="2.5" rx="0.4" fill="#e0e0e0"/>
+        <g transform="translate(6.4 6.4) scale(0.8)"><path d="M32 31 L17 8 L23 7 L35 28 Z" fill="#e0e0e0"/>
+        <path d="M32 31 L47 8 L41 7 L29 28 Z" fill="#e0e0e0"/>
+        <path d="M32 31 L23 46" stroke="#e0e0e0" stroke-width="4" stroke-linecap="round"/>
+        <path d="M32 31 L41 46" stroke="#e0e0e0" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="20.5" cy="50" r="4.6" fill="none" stroke="#e0e0e0" stroke-width="3.2"/>
+        <circle cx="43.5" cy="50" r="4.6" fill="none" stroke="#e0e0e0" stroke-width="3.2"/>
+        <circle cx="32" cy="31" r="2.5" fill="#2e7d32"/></g>
+      </g>
 </symbol></defs>
   <rect width="600" height="380" fill="#0d0d0d"/>
   <circle cx="28" cy="29" r="15" fill="#2e7d32"/>
