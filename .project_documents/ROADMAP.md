@@ -65,6 +65,7 @@ produces two renamed `.mkv` outputs in the configured output folder.
 - [x] Override action from the frame/thumbnail view
       (backend API `fe23a6f`; per-episode UI wiring promoted 2026-11-20)
 - [x] Scan UI for one episode/season/show (backend + UI, promoted 2026-11-20)
+- [x] Favicon and Apple web-app tags (approved #4 App Tile, promoted 2026-11-21)
 - [x] Background library scan jobs with progress updates (commit `b6bc5d5`)
 - [x] File metadata cache (raw TMDB JSON retained; parsed-field backfill)
 - [x] Potential double-episode flagging via runtime heuristic (commit `483f487`)
@@ -73,8 +74,10 @@ UI-only Phase 2 pass completed 2026-11-20 in commit `7b89c45`: Library, Show
 Detail, Episode Review, Settings, Updates, Activity, and Log were placeholder
 screens. Backend core metadata + scan, UI wiring, runtime heuristic, per-episode
 APIs/UI, scoped scan APIs, and scoped scan UI were promoted to prod `:8010` in
-commit `1948b87` after a user-approved Safety Gate. LAN, tailnet HTTPS, Funnel,
-and served bundle hash verified. Scoped scan controls use explicit `library_id`,
+commit `1948b87` after a user-approved Safety Gate. Favicon and Apple web-app
+tags from `d5163d1` were promoted on 2026-11-21 after a separate Safety Gate.
+LAN, tailnet HTTPS, Funnel, served bundle hash, and icon MIME/hashes verified.
+Scoped scan controls use explicit `library_id`,
 one global active scan, and shared progress/stop. Plex OAuth, Curatarr backend
 wiring, and Phase 3 stay out of scope. The remaining Plex/Curatarr design pass
 is documented in `.project_documents/BACKEND_FOLLOWONS_ANALYSIS.md` and awaits

@@ -1,6 +1,6 @@
 # Splitarr — Pending Tests
 
-> Last updated: 2026-11-20 (pre-alpha promotion verified).
+> Last updated: 2026-11-21 (favicon promotion verified).
 
 ## How to run the automated suite
 
@@ -12,7 +12,7 @@ make test
 ```
 
 That rebuilds `splitarr-dev-splitarr-sandbox:latest` and runs the full suite:
-**29 tests**, about 7s.
+**89 tests**.
 
 Unit tests alone (no ffmpeg needed) can also run in a host venv:
 
@@ -71,10 +71,15 @@ via trap. Latest run passed: `verify-sandbox: OK`.
 - [x] **Pre-alpha promotion E2E** (2026-11-20) — fresh 60s dual-episode file,
   fresh `/output/e2e-verify-20261120-0348`, approved at 30.0s; outputs
   `E2E.Verify.S01E01.mkv` and `E2E.Verify.S01E02.mkv`, both uid/gid 1000.
+- [x] **Favicon and Apple web-app promotion** (2026-11-21) — 180 × 180 RGBA
+  `apple-touch-icon.png`, `/favicon.svg`, and six head tags verified in built
+  dist. LAN `:8010` and tailnet returned 200 with `image/png`,
+  `image/svg+xml`, and matching hashes. Bundle hash matched the container;
+  Funnel proxy stayed intact.
 
 ## Standing rule
 
 The Pre-Promotion Safety Gate (plan §6) must be executed before any production
 change: `backup.sh` + `restore.sh`, inventory, dry-run verification. Latest
 gate folder:
-`/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/`.
+`/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo/`.

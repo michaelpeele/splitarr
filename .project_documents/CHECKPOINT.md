@@ -168,15 +168,32 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
   Backup, manifest check, and restore dry run passed. LAN and tailnet health OK.
   Served bundle `index-DgfBCGrC.js` matched container hash. No push.
 
+## Favicon and Apple web-app tags (promoted, 2026-11-21)
+- Applied approved App Tile concept #4 with film-strip perforations as
+  `frontend/public/favicon.svg` and a full-canvas 180 × 180 RGBA
+  `frontend/public/apple-touch-icon.png`.
+- Added SVG icon, Apple touch icon, theme color, web-app capable,
+  black-translucent status bar, and app title tags to `frontend/index.html`.
+  Dockerfile copies `frontend/public` into the build.
+- `make build`, `make test` (89 passed), and `make verify-sandbox` passed.
+  Apple readiness verified: 180 × 180 full-canvas icon, transparent rounded
+  corners, correct MIME types and matching hashes in dist, LAN, and tailnet.
+- Promoted to prod `:8010` after user-approved Safety Gate. Gate folder:
+  `/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo/`.
+  Backup, manifest check, and restore dry run passed. LAN and tailnet health OK.
+  Funnel and served bundle hash verified. No push.
+
 ## Next Steps (in order)
-1. Validate the promoted scoped scan UI on prod `:8010`, then decide next major
-   step. Plex/Curatarr needs its own design pass and Safety Gate before code.
+1. Validate the promoted scoped scan UI and the favicon/Apple web-app icon on
+   prod `:8010`, then decide next major step. Plex/Curatarr needs its own design
+   pass and Safety Gate before code.
 2. Per-show automation remains deferred to Phase 3.
 3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.
-4. Rollback (latest): `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/restore.sh`.
-   Previous rollback: `bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_125348-splitarr-phase2-promo/restore.sh`.
-   Older rollback: `bash .../20261120_034527-splitarr-promo/restore.sh`.
+4. Rollback (latest): `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo/restore.sh`.
+   Previous rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/restore.sh`.
+   Older rollback: `bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_125348-splitarr-phase2-promo/restore.sh`.
+   Oldest rollback: `bash .../20261120_034527-splitarr-promo/restore.sh`.
 
 ## Known Limitations (accepted)
 - No authentication in v1 — Funnel exposes the public URL (accepted risk).

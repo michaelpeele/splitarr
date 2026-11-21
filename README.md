@@ -64,10 +64,15 @@ The Phase 2 UI-first TV library pass was promoted to `:8010` on 2026-11-20 after
 the Pre-Promotion Safety Gate and sandbox checks. Approved mockups live in
 `.project_documents/mockups/`.
 
+Favicon concept #4 (App Tile with film-strip perforations) and the Curatarr-style
+Apple web-app tags were promoted to `:8010` on 2026-11-21 after a separate
+Safety Gate. Mockups live in `frontend/public/mockups/favicon/`.
+
 Backend core metadata + scan from `b6bc5d5`, UI wiring from `8c38f05`, runtime
 double-episode flagging from `483f487`, per-episode action APIs from `fe23a6f`,
-and scoped scan APIs + UI buttons from `1948b87` are promoted to `:8010`. The
-scoped scan controls require an explicit `library_id`, show clear
+and scoped scan APIs + UI buttons from `1948b87`, plus the favicon and Apple
+web-app tags from `d5163d1`, are promoted to `:8010`. The scoped scan controls
+require an explicit `library_id`, show clear
 409/422/404/400 messages, and reuse the shared one-active-scan guard. Plex
 OAuth, Curatarr integration, and Phase 3 learning stay out of scope.
 
@@ -77,6 +82,7 @@ OAuth, Curatarr integration, and Phase 3 learning stay out of scope.
 - [x] Runtime double-episode flagging (promoted 2026-11-20)
 - [x] Per-episode review APIs and UI wiring (promoted 2026-11-20)
 - [x] Scoped scan APIs + UI buttons for show/season/episode (promoted 2026-11-20)
+- [x] Splitarr favicon and Apple web-app tags (approved #4, promoted 2026-11-21)
 - [ ] Per-show learning + auto-split profiles
 - [ ] Sonarr/Plex API integration
 - [ ] Episode history/lineage view
