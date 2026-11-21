@@ -68,14 +68,16 @@ Favicon concept #4 (App Tile with film-strip perforations) and the Curatarr-styl
 Apple web-app tags were promoted to `:8010` on 2026-11-21 after a separate
 Safety Gate. Mockups live in `frontend/public/mockups/favicon/`. The Apple
 icon artwork was then enlarged 1.12× and promoted to `:8010` after another
-Safety Gate; the dark tile and green border stayed unchanged.
+Safety Gate; the dark tile and green border stayed unchanged. The dark tile was
+then made full-bleed to remove transparent corners and promoted to `:8010`
+after another Safety Gate.
 
 Backend core metadata + scan from `b6bc5d5`, UI wiring from `8c38f05`, runtime
 double-episode flagging from `483f487`, per-episode action APIs from `fe23a6f`,
 and scoped scan APIs + UI buttons from `1948b87`, plus the favicon and Apple
-web-app tags from `d5163d1` and the enlarged Apple icon artwork from `f7c749c`,
-are promoted to `:8010`. The scoped scan controls
-require an explicit `library_id`, show clear
+web-app tags from `d5163d1`, the enlarged Apple icon artwork from `f7c749c`,
+and the full-bleed dark tile from `804f582`, are promoted to `:8010`.
+The scoped scan controls require an explicit `library_id`, show clear
 409/422/404/400 messages, and reuse the shared one-active-scan guard. Plex
 OAuth, Curatarr integration, and Phase 3 learning stay out of scope.
 
@@ -85,7 +87,7 @@ OAuth, Curatarr integration, and Phase 3 learning stay out of scope.
 - [x] Runtime double-episode flagging (promoted 2026-11-20)
 - [x] Per-episode review APIs and UI wiring (promoted 2026-11-20)
 - [x] Scoped scan APIs + UI buttons for show/season/episode (promoted 2026-11-20)
-- [x] Splitarr favicon and Apple web-app tags (approved #4, enlarged Apple icon, promoted 2026-11-21)
+- [x] Splitarr favicon and Apple web-app tags (approved #4, enlarged full-bleed Apple icon, promoted 2026-11-21)
 - [ ] Per-show learning + auto-split profiles
 - [ ] Sonarr/Plex API integration
 - [ ] Episode history/lineage view

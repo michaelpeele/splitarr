@@ -201,16 +201,37 @@ Pre-Promotion Safety Gate. Per-show automation and library UI stay deferred.
   served SVG hash `2932818feeb602b6ce858922027c13e4e730c3b87b5602713111a46d5e5938de`.
   No push.
 
+## Full-bleed Apple icon background (promoted, 2026-11-21)
+- User reported a white border around the Apple web-app icon. Removed transparent
+  rounded corners from the dark tile in `frontend/public/favicon.svg` and the
+  matching App Tile mockup. The icon is now an opaque square background; green
+  border, film-strip perforations, scissor artwork, and 1.12× scale stayed the same.
+- Regenerated `apple-touch-icon.png` at 180 × 180, 8-bit RGB, with opaque
+  `#0d0d0d` corners and no alpha channel. Regenerated the App Tile board preview.
+  Build/test artifacts were intact after a server restart; `make verify-sandbox`
+  passed with `COPY frontend/public ./public`.
+- Promoted to prod `:8010` after explicit user approval and a fresh Safety Gate.
+  Gate folder:
+  `/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_023656-splitarr-fullbleed-icon-promo/`.
+  Backup, manifest check, and restore dry run passed. `splitarr` was recreated
+  as `f00ae8a50973` with image
+  `sha256:71db6d0684d3724d2c9ce098a33e04d0d72da3ff5825ca40cb8fe9d894f85f59`;
+  `ts-splitarr` stayed unchanged. LAN and tailnet health OK. Served PNG hash
+  `2e59dd0d7d274ad91c7f7f21afa3a252ada3072674e86ba81285feec5e6c5b93` and SVG
+  hash `f2873b60f43fedfbfbcd818d4d23c8884b8d91abda12d22b64eabcdfa25aa27f`
+  matched the container. Funnel and bundle hash verified. No push.
+
 ## Next Steps (in order)
-1. Validate the promoted scoped scan UI and the enlarged favicon/Apple web-app
+1. Validate the promoted scoped scan UI and the full-bleed favicon/Apple web-app
    icon on prod `:8010`, then decide next major step. Plex/Curatarr needs its own
    design pass and Safety Gate before code.
 2. Per-show automation remains deferred to Phase 3.
 3. Disk check: `./output` holds ~530MB of real split outputs plus the 2026-11-20
    E2E verification files; no 7-day retention yet.
-4. Rollback (latest): `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_015402-splitarr-icon-scale-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_015402-splitarr-icon-scale-promo/restore.sh`.
-   Previous rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo/restore.sh`.
-   Older rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/restore.sh`.
+4. Rollback (latest): `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_023656-splitarr-fullbleed-icon-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_023656-splitarr-fullbleed-icon-promo/restore.sh`.
+   Previous rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_015402-splitarr-icon-scale-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_015402-splitarr-icon-scale-promo/restore.sh`.
+   Older rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_013511-splitarr-favicon-promo/restore.sh`.
+   Scoped UI rollback: `ROOT=/home/michaelpeele/ai-projects/splitarr B=/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_194937-splitarr-scoped-ui-promo/restore.sh`.
    Legacy rollback: `bash /home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261120_125348-splitarr-phase2-promo/restore.sh`.
    Oldest rollback: `bash .../20261120_034527-splitarr-promo/restore.sh`.
 
