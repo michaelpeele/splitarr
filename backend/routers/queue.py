@@ -3,7 +3,6 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models import SplitJob, ScanTask
 from schemas import SplitJobOut, ApproveRequest, ManualSplitRequest
-from services import splitter, scanner
 from services.split_review import (
     MANUAL_SPLIT_STATUSES,
     claim_job_for_split,
@@ -12,6 +11,11 @@ from services.split_review import (
     validate_split_point,
 )
 import json
+import logging
+
+from services import profiles, splitter, scanner
+
+logger = logging.getLogger("splitarr.queue")
 
 router = APIRouter()
 
@@ -73,6 +77,11 @@ def approve_job(
 
     prepare_job_approval(db, job, body.selected_time)
     db.commit()
+
+    try:
+        profiles.record_split_selection(db, job, job.selected_point, "approve")
+    except Exception:
+        logger.exception("Failed to record split history for job %s", job.id)
 
     # BackgroundTasks runs after the response is sent. The job opens its own
     # database session so it is safe to run outside this request.

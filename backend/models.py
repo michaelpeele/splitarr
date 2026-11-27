@@ -106,7 +106,12 @@ class Series(Base):
         cascade="all, delete-orphan",
         order_by="Season.season_number",
     )
-    profile = relationship("ShowProfile", back_populates="series", uselist=False)
+    profile = relationship(
+        "ShowProfile",
+        back_populates="series",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
 
 class Season(Base):

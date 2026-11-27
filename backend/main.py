@@ -16,6 +16,7 @@ from routers import (
     runtime_thresholds,
     episodes,
     scoped_scans,
+    profiles,
 )
 from services.library_scan import reclaim_stale_library_scans
 from services.watcher import start_watchers, stop_watchers, refresh_watchers
@@ -60,6 +61,7 @@ app.include_router(
     libraries.scan_router, prefix="/api/v1/library-scans", tags=["library-scans"]
 )
 app.include_router(shows.router, prefix="/api/v1/shows", tags=["shows"])
+app.include_router(profiles.router, prefix="/api/v1/shows", tags=["shows"])
 app.include_router(
     runtime_thresholds.shows_router, prefix="/api/v1/shows", tags=["shows"]
 )

@@ -1,4 +1,5 @@
 """Per-episode review actions bound to the existing split queue."""
+import logging
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -8,7 +9,10 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models import Episode, EpisodeFileSource, SplitJob
 from schemas import EpisodeOverrideRequest, EpisodeReviewOut
+from services import profiles
 from services.split_review import prepare_job_approval, schedule_job_split
+
+logger = logging.getLogger("splitarr.episodes")
 
 router = APIRouter()
 
@@ -128,6 +132,12 @@ def override_split_point(
 
     prepare_job_approval(db, job, body.selected_time)
     db.commit()
+
+    try:
+        profiles.record_split_selection(db, job, body.selected_time, "override")
+    except Exception:
+        logger.exception("Failed to record split history for job %s", job.id)
+
     schedule_job_split(background_tasks, job.id)
     return _review_out(episode)
 

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from models import EpisodeFile, ScanTask, SplitJob, WatchedFolder
 from services.detector import detect_split_points, probe_file_info
+from services.profiles import resolve_auto_split_for_job
 from services.renamer import is_dual_episode
 from services.settings_store import get_setting
 from services.splitter import run_split
@@ -90,8 +91,7 @@ def run_analysis(job: SplitJob, db: Session) -> None:
         job.detection_method = result["method"]
         job.split_points_json = json.dumps(result["points"])
 
-        # Check auto_split setting
-        auto_split = get_setting(db, "auto_split", False)
+        auto_split = resolve_auto_split_for_job(db, job)
         if auto_split and job.expected_episodes == 2 and result["points"]:
             job.selected_point = result["points"][0]
             job.status = "processing"

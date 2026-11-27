@@ -42,6 +42,38 @@ class ManualSplitRequest(BaseModel):
     selected_time: float
 
 
+# --- Show Profiles ---
+
+class SplitPointHistoryOut(BaseModel):
+    id: int
+    split_job_id: Optional[int] = None
+    selected_time: Optional[float] = None
+    total_duration: Optional[float] = None
+    fraction: Optional[float] = None
+    method: Optional[str] = None
+    was_correct: bool
+    created_at: Optional[datetime] = None
+    model_config = {"from_attributes": True}
+
+
+class ShowProfileOut(BaseModel):
+    id: int
+    series_id: int
+    auto_split_enabled: int
+    preference: str
+    median_fraction: Optional[float] = None
+    fraction_count: int
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+    history: list[SplitPointHistoryOut] = Field(default_factory=list)
+    model_config = {"from_attributes": True}
+
+
+class ShowProfileUpdate(BaseModel):
+    auto_split_enabled: int = Field(ge=-1, le=1)
+    preference: Literal["split_always", "split_never", "review_first"]
+
+
 # --- Series ---
 
 class SeriesOut(BaseModel):

@@ -131,6 +131,28 @@ def test_approve_runs_split_and_writes_outputs(client, tmp_path):
     assert "UniqueShow.S03E05.mkv" in names, names
     assert "UniqueShow.S03E06.mkv" in names, names
 
+    from database import SessionLocal
+    from models import Episode, EpisodeFile, Season, SplitJob
+
+    with SessionLocal() as db:
+        split_job = db.get(SplitJob, job["id"])
+        series_id = None
+        if split_job and split_job.episode_file_id:
+            episode_file = db.get(EpisodeFile, split_job.episode_file_id)
+            if episode_file and episode_file.episode_id:
+                episode = db.get(Episode, episode_file.episode_id)
+                if episode and episode.season_id:
+                    season = db.get(Season, episode.season_id)
+                    if season:
+                        series_id = season.series_id
+
+    if series_id is not None:
+        profile = client.get(f"/api/v1/shows/{series_id}/profile")
+        assert profile.status_code == 200, profile.text
+        assert any(
+            row["split_job_id"] == job["id"] for row in profile.json()["history"]
+        ), profile.json()
+
 
 def test_approve_rejects_out_of_range_point(client, tmp_path):
     media = _make_media(tmp_path, "RejectShow.S01E01E02.mkv")
@@ -231,3 +253,209 @@ def test_frames_endpoint_serves_review_strip(client, tmp_path):
 
     # A token that never existed must 404 (and path tricks are rejected).
     assert client.get("/api/v1/frames/job999_99.jpg").status_code == 404
+
+
+@pytest.fixture()
+def analysis_job(tmp_path):
+    """Create a linked dual-episode job for deterministic gate tests."""
+    import uuid
+
+    from database import SessionLocal
+    from models import Episode, EpisodeFile, Season, Series, SplitJob
+
+    db = SessionLocal()
+    series_id = None
+    try:
+        title = f"GateShow-{uuid.uuid4().hex[:8]}"
+        series = Series(title=title)
+        db.add(series)
+        db.flush()
+        series_id = series.id
+
+        season = Season(series_id=series.id, season_number=1)
+        db.add(season)
+        db.flush()
+
+        episode = Episode(
+            season_id=season.id,
+            episode_number=1,
+            title="Gate Pilot",
+            runtime_minutes=20,
+        )
+        db.add(episode)
+        db.flush()
+
+        file_path = str(tmp_path / f"{title}.S01E01E02.mkv")
+        episode_file = EpisodeFile(
+            episode_id=episode.id,
+            file_path=file_path,
+            file_size=4096,
+            duration_seconds=4.0,
+            potential_double=True,
+        )
+        db.add(episode_file)
+        db.flush()
+
+        job = SplitJob(
+            source_path=file_path,
+            original_filename=file_path.rsplit("/", 1)[-1],
+            episode_file_id=episode_file.id,
+            status="pending",
+            expected_episodes=2,
+        )
+        db.add(job)
+        db.commit()
+        db.refresh(job)
+        yield {"job_id": job.id, "series_id": series.id}
+    finally:
+        db.close()
+
+    cleanup = SessionLocal()
+    try:
+        if series_id is not None:
+            series = cleanup.get(Series, series_id)
+            if series is not None:
+                cleanup.delete(series)
+                cleanup.commit()
+    finally:
+        cleanup.close()
+
+
+def _set_show_mode(client, series_id, auto_split_enabled, preference):
+    response = client.put(
+        f"/api/v1/shows/{series_id}/profile",
+        json={
+            "auto_split_enabled": auto_split_enabled,
+            "preference": preference,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+
+def _show_profile_count(series_id):
+    from database import SessionLocal
+    from models import ShowProfile
+
+    with SessionLocal() as db:
+        return db.query(ShowProfile).filter(ShowProfile.series_id == series_id).count()
+
+
+def _patch_analysis(monkeypatch):
+    from services import scanner
+
+    class FakeThread:
+        def __init__(self, target=None, daemon=None):
+            self.target = target
+            self.daemon = daemon
+
+        def start(self):
+            return None
+
+    class FakeThreading:
+        Thread = FakeThread
+
+    monkeypatch.setattr(
+        scanner, "probe_file_info", lambda _path: {"format": {"duration": "4.0"}}
+    )
+    monkeypatch.setattr(
+        scanner,
+        "detect_split_points",
+        lambda _path, _duration: {"method": "test", "points": [2.0]},
+    )
+    monkeypatch.setattr(scanner, "run_split", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(scanner, "threading", FakeThreading)
+    return scanner
+
+
+def _run_analysis(monkeypatch, job_id):
+    from database import SessionLocal
+    from models import SplitJob
+
+    scanner = _patch_analysis(monkeypatch)
+    with SessionLocal() as db:
+        job = db.get(SplitJob, job_id)
+        assert job is not None
+        scanner.run_analysis(job, db)
+        db.refresh(job)
+        return {
+            "status": job.status,
+            "selected_point": job.selected_point,
+            "error_message": job.error_message,
+        }
+
+
+def test_auto_split_always_overrides_global_false(
+    client, monkeypatch, analysis_job
+):
+    _set_setting(client, "auto_split", False)
+    try:
+        _set_show_mode(
+            client, analysis_job["series_id"], 1, "split_always"
+        )
+        result = _run_analysis(monkeypatch, analysis_job["job_id"])
+    finally:
+        _set_setting(client, "auto_split", False)
+
+    assert result["error_message"] is None
+    assert result["status"] == "processing"
+    assert result["selected_point"] == 2.0
+
+
+def test_auto_split_never_overrides_global_true(client, monkeypatch, analysis_job):
+    _set_setting(client, "auto_split", True)
+    try:
+        _set_show_mode(client, analysis_job["series_id"], -1, "split_never")
+        result = _run_analysis(monkeypatch, analysis_job["job_id"])
+    finally:
+        _set_setting(client, "auto_split", False)
+
+    assert result["error_message"] is None
+    assert result["status"] == "awaiting_review"
+    assert result["selected_point"] is None
+
+
+@pytest.mark.parametrize(
+    ("global_value", "expected_status", "expected_point"),
+    [
+        (True, "processing", 2.0),
+        (False, "awaiting_review", None),
+    ],
+)
+def test_auto_split_global_mode_defers_to_global_setting(
+    client, monkeypatch, analysis_job, global_value, expected_status, expected_point
+):
+    series_id = analysis_job["series_id"]
+    _set_setting(client, "auto_split", global_value)
+    try:
+        _set_show_mode(client, series_id, 0, "review_first")
+        result = _run_analysis(monkeypatch, analysis_job["job_id"])
+    finally:
+        _set_setting(client, "auto_split", False)
+
+    assert result["error_message"] is None
+    assert result["status"] == expected_status
+    assert result["selected_point"] == expected_point
+    assert _show_profile_count(series_id) == 1
+
+
+@pytest.mark.parametrize(
+    ("global_value", "expected_status", "expected_point"),
+    [
+        (True, "processing", 2.0),
+        (False, "awaiting_review", None),
+    ],
+)
+def test_auto_split_without_profile_falls_back_to_global(
+    client, monkeypatch, analysis_job, global_value, expected_status, expected_point
+):
+    series_id = analysis_job["series_id"]
+    _set_setting(client, "auto_split", global_value)
+    try:
+        result = _run_analysis(monkeypatch, analysis_job["job_id"])
+    finally:
+        _set_setting(client, "auto_split", False)
+
+    assert result["error_message"] is None
+    assert result["status"] == expected_status
+    assert result["selected_point"] == expected_point
+    assert _show_profile_count(series_id) == 0
