@@ -1,9 +1,10 @@
+import logging
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-import os
 
 from database import Base, SessionLocal, engine, ensure_schema
 from routers import (
@@ -19,7 +20,10 @@ from routers import (
     profiles,
 )
 from services.library_scan import reclaim_stale_library_scans
+from services.seed import seed_from_file
 from services.watcher import start_watchers, stop_watchers, refresh_watchers
+
+logger = logging.getLogger(__name__)
 
 # Create tables, then backfill columns on databases created by older versions.
 Base.metadata.create_all(bind=engine)
@@ -27,6 +31,13 @@ ensure_schema()
 _startup_db = SessionLocal()
 try:
     reclaim_stale_library_scans(_startup_db)
+    seed_file = os.getenv("SPLITARR_SEED_FILE", "").strip()
+    if seed_file:
+        try:
+            counts = seed_from_file(_startup_db, seed_file)
+            logger.info("Seed file %s applied: %s", seed_file, counts)
+        except Exception:
+            logger.warning("Seed file %s failed; startup continues", seed_file, exc_info=True)
 finally:
     _startup_db.close()
 

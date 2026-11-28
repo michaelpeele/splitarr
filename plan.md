@@ -7,7 +7,7 @@ Frontend. Testing: see [PLAN-testing-verification.md](.project_documents/PLAN-te
 
 ## Completed (history; looparr skips these)
 
-- [ ] Review Curatarr sources used for tvshow type, add those same sources to splitarr
+- [x] Review Curatarr sources used for tvshow type, add those same sources to splitarr
 - [x] Review task 4 (formerly task 3 for why it has an error in looparr ui)
 - [x] Phase 1 MVP — split pipeline, review UI, settings, Docker (see [ROADMAP.md](.project_documents/ROADMAP.md))
 - [x] Phase 2 — TMDB metadata, library/show/episode UI, scoped scans, favicon (see [ROADMAP.md](.project_documents/ROADMAP.md))

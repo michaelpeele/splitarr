@@ -60,6 +60,8 @@ make verify-sandbox  # full sandbox checks on :8011/:8012; prod on :8010 untouch
 probe metadata, the auto-split guard, watchdog gate, watcher observer, and
 `run_split` session ownership.
 
+Curatarr TV-show source seeding and UAT steps: [PLAN-tv-show-sources.md](.project_documents/PLAN-tv-show-sources.md).
+
 The Phase 2 UI-first TV library pass was promoted to `:8010` on 2026-11-20 after
 the Pre-Promotion Safety Gate and sandbox checks. Approved mockups live in
 `.project_documents/mockups/`.

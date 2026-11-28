@@ -22,6 +22,7 @@ services:
     environment:
       - DATA_DIR=/app/data
       - OUTPUT_DIR=/output
+      - SPLITARR_SEED_FILE=/app/seed/tv-shows.json
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
       interval: 30s

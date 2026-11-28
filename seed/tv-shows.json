@@ -1,0 +1,13 @@
+{
+  "libraries": [
+    {
+      "name": "TV Shows",
+      "roots": [
+        "/media/tvshows",
+        "/media/tvshows-volume1",
+        "/media/tvshows1",
+        "/media/tvshows2"
+      ]
+    }
+  ]
+}

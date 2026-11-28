@@ -697,3 +697,48 @@ Source: handoff review plus documented next-step plan.
 - Step 61 (Safety Gate for full-bleed icon promotion): complete. User explicitly approved promotion after the full-bleed tweak passed checks. Clean tree at HEAD `804f582`; prod `:8010` healthy; ports 8011/8012 free. LAN and tailnet `/api/health` returned `{"status":"ok"}`; Funnel still serves `https://splitarr.tail0307d.ts.net` with `/ proxy http://127.0.0.1:8000`. Fresh gate folder: `/home/michaelpeele/pi-ai-workspace/bak-config/promotion/20261121_023656-splitarr-fullbleed-icon-promo/`. Copied `backup.sh` and `restore.sh` from the scaled icon gate and rewrote paths. `backup.sh` backed up source, `frontend/public`, config, scripts, docs, data, output, container inspections, images, and Tailscale state. `sha256sum -c manifest.sha256` passed. `restore.sh` dry run to `/tmp/opencode/splitarr-restore-test-fullbleed` completed with containers untouched; `diff -qr` against the archive was clean. Inventory recorded the clean tree, LAN health, running containers and images, no-interpolate compose, output ownership, and Funnel status. Archived assets matched the new hashes: PNG `2e59dd0d7d274ad91c7f7f21afa3a252ada3072674e86ba81285feec5e6c5b93` and SVG `f2873b60f43fedfbfbcd818d4d23c8884b8d91abda12d22b64eabcdfa25aa27f`. Prod still served the prior scaled icon hashes before promotion. No live restore. No push.
 - Step 62 (full-bleed icon promotion and verification): complete. `docker compose up -d --build` rebuilt `splitarr-splitarr:latest`, showed `COPY frontend/public ./public`, kept `ts-splitarr` running, and recreated `splitarr` (`7acb6eb32951` → `f00ae8a50973`) with image `sha256:71db6d0684d3724d2c9ce098a33e04d0d72da3ff5825ca40cb8fe9d894f85f59`. Health reached `healthy`. LAN and tailnet `/api/health` returned `{"status":"ok"}`. Funnel still serves `https://splitarr.tail0307d.ts.net` with `/ proxy http://127.0.0.1:8000`. Served `/apple-touch-icon.png` and `/favicon.svg` returned HTTP 200 on LAN and tailnet with correct MIME and new hashes matching the container: PNG `2e59dd0d7d274ad91c7f7f21afa3a252ada3072674e86ba81285feec5e6c5b93` and SVG `f2873b60f43fedfbfbcd818d4d23c8884b8d91abda12d22b64eabcdfa25aa27f`. Served index contained the exact Apple touch icon tag on LAN and tailnet. Bundle `assets/index-DgfBCGrC.js` matched container hash `655c5a7c07567329b42875e41dee8e514a47888b8eddbf96d4e5877c3fa619a2`. No push.
 - Step 63 (post-promotion docs finalization): complete. Updated `CHECKPOINT.md`, `PENDING_TESTS.md`, `README.md`, and `ROADMAP.md` with the full-bleed icon promotion, new Safety Gate path, latest rollback command, opaque square tile detail, manual verification, and promoted checklist items. `git diff --check` clean; full docs diff reviewed with no behavioral findings. No push.
+
+## Curatarr TV-show sources seeding (2026-11-27)
+
+- Step 64 (implementation): complete. Added `seed/tv-shows.json` with Curatarr
+  `Show` roots `/media/tvshows`, `/media/tvshows-volume1`, `/media/tvshows1`,
+  `/media/tvshows2`. Added idempotent `backend/services/seed.py`, wired env-gated
+  `SPLITARR_SEED_FILE` startup seeding in `backend/main.py`, shipped `seed/` via
+  `Dockerfile`, and enabled seeding in `docker-compose.yml` and
+  `docker-compose.dev.yml`. Added `backend/tests/test_seed.py` and
+  `.project_documents/PLAN-tv-show-sources.md`; README points to that plan. Local
+  `.env` now sets `HOST_MEDIA_DIR=/Volumes/data`; `.env` is gitignored and was not
+  staged or committed. Prod stack on `:8010` was not recreated.
+- Step 65 (`make check`): complete. Image build showed `COPY seed ./seed`.
+  Backend pytest passed: `138 passed, 1 warning in 21.25s`. Frontend `tsc && vite
+  build` passed. Final line: `check: backend tests + frontend build OK`.
+- Step 66 (`make verify-sandbox`): complete. Sandbox image rebuilt; checks ran on
+  `:8011`/`:8012` with the raw image and no seed env. Output included
+  `SCAN_DB_OK files=2 jobs=1` twice, `GUARD_MATRIX_OK cases=12`,
+  `SESSION_OWNERSHIP_OK`, `OBSERVER_OK path=/media`, `WATCHDOG_SCAN_OK id=5`, and
+  final `verify-sandbox: OK`. Prod `:8010` untouched.
+- Step 67 (throwaway `:8013`, real media mount): complete. Ran disposable
+  `splitarr-e2e-8013` from `splitarr-dev-splitarr-sandbox:latest` with
+  `-v /Volumes/data:/media:ro`, temp `/app/data` and `/app/output`,
+  `SPLITARR_SEED_FILE=/app/seed/tv-shows.json`, and `TMDB_KEY` read-only from
+  `curatarr-api` env `TMDB__ApiKey` (value never logged). `/api/health` returned
+  `{"status":"ok"}`. `GET /api/v1/libraries` returned one `TV Shows` library,
+  id `1`. `GET /api/v1/libraries/1/roots` returned the four exact ordered paths.
+  After `docker restart splitarr-e2e-8013`, health recheck gave
+  `RESTART_IDEMPOTENT_OK library_id=1 tv_shows=1 roots=4`.
+- Step 68 (throwaway `:8013`, scan proof): complete. Full scan was impractical:
+  video counts were 36650, 5995, 19879, and 9561 files per root (72085 total).
+  Container was torn down and replaced with the same image and env, mounting a
+  small temp `/media` populated with four real sample files copied from those
+  Curatarr roots into matching `/media/...` paths. Results: `ROOTS_OK count=4`,
+  `SCAN_STARTED id=1`, `SCAN_POLL i=1 status=running processed=1 total=4`,
+  `SCAN_POLL i=3 status=completed processed=4 total=4`, and `SHOWS_OK count=4`
+  with titles `Adventure Time`, `DumbLand`, `Gilly and Keeves`, `Kaleidoscope`.
+  Direct SQLite check of `/app/data/splitarr.db` returned
+  `DB_ROWS_OK series=4 seasons=4 episodes=5 episode_files=4`. Scan used the API
+  `id` field; `POST /api/v1/libraries/{id}/scan` returns `id`, and polling uses
+  `GET /api/v1/library-scans/{id}`.
+- Step 69 (teardown): complete. `docker rm -f splitarr-e2e-8013` returned
+  `E2E_CONTAINER_REMOVED`; `/tmp/opencode/splitarr-e2e-*` temp paths were removed
+  (`E2E_TEMP_CLEANED`). Port `:8013` is free. No prod container was recreated;
+  no Curatarr application source was changed.

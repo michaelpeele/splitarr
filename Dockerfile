@@ -23,6 +23,9 @@ WORKDIR /app
 # Copy backend
 COPY backend/ ./backend/
 
+# Copy library seed files
+COPY seed ./seed
+
 # Copy built frontend
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 
