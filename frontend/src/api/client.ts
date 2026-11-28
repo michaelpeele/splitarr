@@ -276,6 +276,8 @@ export const api = {
     request<EpisodeReviewOut>(`/episodes/${episodeId}/clear-review`, {
       method: 'POST',
     }),
+  getEpisodeHistory: (episodeId: number) =>
+    request<BackendJob[]>(`/episodes/${episodeId}/history`),
 
   // Shows
   getShows: (libraryId?: number) => {

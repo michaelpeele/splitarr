@@ -90,9 +90,16 @@ enough. TV only. No movies, no anime review yet.
 - Tests: `tsc` build clean; button disabled when no profile default exists.
 
 ### 2. Lineage view in episode history
-- File map: episode history organism + `GET /api/v1/episodes/{id}/history`.
-- Steps: show parent/child re-split lineage from `parent_job_id` chains.
-- Tests: build clean; lineage renders for a re-split chain.
+- Status: done. The plan item is checked.
+- File map: `backend/routers/episodes.py` (`GET /api/v1/episodes/{id}/history`),
+  `frontend/src/api/client.ts` (`getEpisodeHistory`), and the Split lineage
+  block in `frontend/src/pages/EpisodeReview.tsx`.
+- Steps: the endpoint returns every job for the episode's files oldest first
+  with `parent_job_id`, so the review page lists the initial split and each
+  re-split child and marks the job being viewed.
+- Tests: `backend/tests/test_episode_history_api.py` (chain order and parent
+  link, empty history, jobs for other files excluded, 404); frontend build
+  clean.
 
 ### 3. Confidence and auto-mode indicators in review UI
 - File map: show/episode review components.

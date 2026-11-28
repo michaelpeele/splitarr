@@ -61,6 +61,7 @@ export default function EpisodeReview() {
   const [childJob, setChildJob] = useState<BackendJob | null>(null);
   const [pendingChildId, setPendingChildId] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [history, setHistory] = useState<BackendJob[]>([]);
   const searchKeyRef = useRef('');
 
   useEffect(() => {
@@ -113,6 +114,7 @@ export default function EpisodeReview() {
     setActionError('')
     setChildJob(null)
     setResplitNotice('')
+    setHistory([])
     const paths = new Set(found?.episode.files.map((file) => file.filePath) ?? [])
     if (!found || paths.size === 0) return
 
@@ -133,6 +135,13 @@ export default function EpisodeReview() {
         setChildJob(
           (jobs.find((item) => item.parent_job_id === match.id) as BackendJob | undefined) ?? null,
         )
+
+        try {
+          const lineage = await api.getEpisodeHistory(Number(found.episode.id))
+          if (!cancelled) setHistory(lineage)
+        } catch {
+          if (!cancelled) setHistory([])
+        }
 
         let points: number[] = []
         try {
@@ -585,6 +594,25 @@ export default function EpisodeReview() {
                 ))
               )}
             </div>
+
+            {history.length > 0 && (
+              <div className="split-summary">
+                <strong>Split lineage</strong>
+                {history.map((entry) => (
+                  <div className="split-point" key={entry.id}>
+                    job {entry.id} · {entry.status.replace('_', ' ')} ·{' '}
+                    {entry.selected_point === null || entry.selected_point === undefined
+                      ? 'no split point'
+                      : formatTime(entry.selected_point)}{' '}
+                    ·{' '}
+                    {entry.parent_job_id
+                      ? `re-split of job ${entry.parent_job_id}`
+                      : 'initial split'}
+                    {entry.id === job?.id ? ' · viewing' : ''}
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="manual-row">
               <label htmlFor="manual-time">Manual time (seconds)</label>

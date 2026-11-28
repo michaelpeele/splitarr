@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models import Episode, EpisodeFileSource, SplitJob
-from schemas import EpisodeOverrideRequest, EpisodeReviewOut
+from schemas import EpisodeOverrideRequest, EpisodeReviewOut, SplitJobOut
 from services import profiles
 from services.split_review import prepare_job_approval, schedule_job_split
 
@@ -140,6 +140,21 @@ def override_split_point(
 
     schedule_job_split(background_tasks, job.id)
     return _review_out(episode)
+
+
+@router.get("/{episode_id}/history", response_model=list[SplitJobOut])
+def episode_history(episode_id: int, db: Session = Depends(get_db)):
+    """Split jobs for this episode, oldest first, for parent/child lineage."""
+    episode = _get_episode(db, episode_id)
+    clause = _episode_job_clause(db, episode)
+    if clause is None:
+        return []
+    return (
+        db.query(SplitJob)
+        .filter(clause)
+        .order_by(SplitJob.created_at.asc(), SplitJob.id.asc())
+        .all()
+    )
 
 
 @router.post("/{episode_id}/clear-review", response_model=EpisodeReviewOut)
