@@ -26,6 +26,7 @@ Frontend. Testing: see [PLAN-testing-verification.md](.project_documents/PLAN-te
 
 ## Sprint: Frontend — Phase 3 review UI
 
+- [ ] Re-split control in review UI — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md#4-re-split-control-in-review-ui-draft) [sprint:Frontend]
 - [ ] "Use Show Default" in review UI — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Frontend]
 - [ ] Lineage view in episode history — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Frontend]
 - [ ] Confidence and auto-mode indicators in review UI — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Frontend]
