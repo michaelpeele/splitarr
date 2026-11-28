@@ -23,16 +23,21 @@ build-sandbox:
 	docker compose -f docker-compose.dev.yml build
 
 # Run the full backend suite (unit + API smoke) in an ephemeral container.
+# Runs as the host user (and writes no caches) so nothing in the bind mount ends
+# up root-owned — root-owned __pycache__/.pytest_cache break later non-root runs.
 test: build-sandbox
 	docker run --rm \
+	  --user "$$(id -u):$$(id -g)" -e HOME=/tmp \
 	  -v $(REPO)/backend:/app/backend -w /app/backend \
 	  $(SANDBOX_IMAGE) \
-	  sh -c "pip install -q pytest==8.3.4 httpx==0.28.1 && python3 -m pytest tests -q"
+	  sh -c "pip install -q --user pytest==8.3.4 httpx==0.28.1 && PYTHONDONTWRITEBYTECODE=1 python3 -m pytest tests -q -p no:cacheprovider"
 
 # Type-check + build the frontend. Runs in a Node container so it works on a
-# host that has no Node installed (this repo's host is node-less).
+# host that has no Node installed (this repo's host is node-less). Also runs as
+# the host user so node_modules/dist never become root-owned.
 build:
 	docker run --rm \
+	  --user "$$(id -u):$$(id -g)" -e HOME=/tmp \
 	  -v $(REPO)/frontend:/work -w /work \
 	  node:20-alpine sh -c "npm ci && npm run build"
 
