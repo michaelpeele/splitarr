@@ -2,7 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from database import get_db
 from models import SplitJob, ScanTask
-from schemas import SplitJobOut, ApproveRequest, ManualSplitRequest
+from schemas import (
+    SplitJobOut,
+    ApproveRequest,
+    ManualSplitRequest,
+    ResplitRequest,
+    ResplitOut,
+)
 from services.split_review import (
     MANUAL_SPLIT_STATUSES,
     claim_job_for_split,
@@ -13,7 +19,7 @@ from services.split_review import (
 import json
 import logging
 
-from services import profiles, splitter, scanner
+from services import profiles, renamer, splitter, scanner
 
 logger = logging.getLogger("splitarr.queue")
 
@@ -138,6 +144,80 @@ def manual_split(
     schedule_job_split(background_tasks, job.id)
 
     return {"status": "processing", "selected_point": body.selected_time}
+
+
+@router.post("/{job_id}/resplit", response_model=ResplitOut)
+def resplit_job(
+    job_id: int,
+    body: ResplitRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Rebuild a completed two-part split at a new boundary without re-encoding."""
+    parent = db.get(SplitJob, job_id)
+    if not parent:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if parent.status != "completed":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot resplit job in state: {parent.status}",
+        )
+    if parent.parent_job_id is not None:
+        raise HTTPException(
+            status_code=400, detail="A resplit job cannot be resplit again"
+        )
+    if parent.selected_point is None:
+        raise HTTPException(status_code=400, detail="Job has no split point to adjust")
+    if not parent.original_filename or not renamer.is_dual_episode(
+        parent.original_filename
+    ):
+        raise HTTPException(
+            status_code=400, detail="Only dual-episode splits can be resplit"
+        )
+
+    existing = (
+        db.query(SplitJob)
+        .filter(SplitJob.parent_job_id == parent.id)
+        .order_by(SplitJob.id)
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Job already has a resplit child (job {existing.id})",
+        )
+
+    if body.selected_point <= 0:
+        raise HTTPException(
+            status_code=400, detail="Split point must be greater than 0 seconds"
+        )
+    validate_split_point(db, parent, body.selected_point)
+
+    # The child job carries the new boundary; the splitter branches on
+    # parent_job_id and rebuilds both parts before replacing the originals.
+    child = SplitJob(
+        source_path=parent.source_path,
+        original_filename=parent.original_filename,
+        episode_file_id=parent.episode_file_id,
+        status="processing",
+        expected_episodes=parent.expected_episodes,
+        detection_method=parent.detection_method,
+        split_points_json=parent.split_points_json,
+        selected_point=body.selected_point,
+        parent_job_id=parent.id,
+    )
+    db.add(child)
+    db.commit()
+    db.refresh(child)
+
+    schedule_job_split(background_tasks, child.id)
+
+    return ResplitOut(
+        status="processing",
+        job_id=child.id,
+        parent_job_id=parent.id,
+        selected_point=body.selected_point,
+    )
 
 
 @router.post("/{job_id}/cancel")

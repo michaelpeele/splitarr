@@ -29,6 +29,7 @@ class SplitJobOut(BaseModel):
     detection_method: Optional[str] = None
     split_points_json: str = "[]"
     selected_point: Optional[float] = None
+    parent_job_id: Optional[int] = None
     error_message: Optional[str] = None
     created_at: Optional[datetime] = None
     model_config = {"from_attributes": True}
@@ -40,6 +41,19 @@ class ApproveRequest(BaseModel):
 
 class ManualSplitRequest(BaseModel):
     selected_time: float
+
+
+class ResplitRequest(BaseModel):
+    # Non-positive points are rejected by the endpoint so callers get the same
+    # 400 as other invalid boundaries instead of a schema-validation 422.
+    selected_point: float = Field(allow_inf_nan=False)
+
+
+class ResplitOut(BaseModel):
+    status: str
+    job_id: int
+    parent_job_id: int
+    selected_point: float
 
 
 # --- Show Profiles ---

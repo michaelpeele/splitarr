@@ -36,6 +36,9 @@ _SCHEMA_ADDITIONS = {
     "episode_files": {
         "source_key": "VARCHAR",
     },
+    "split_jobs": {
+        "parent_job_id": "INTEGER",
+    },
     "scan_tasks": {
         "worker_id": "VARCHAR",
         "heartbeat_at": "DATETIME",

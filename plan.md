@@ -7,20 +7,20 @@ Frontend. Testing: see [PLAN-testing-verification.md](.project_documents/PLAN-te
 
 ## Completed (history; looparr skips these)
 
+- [x] Mark-as-wrong feedback — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
 - [x] Review Curatarr sources used for tvshow type, add those same sources to splitarr
 - [x] Review task 4 (formerly task 3 for why it has an error in looparr ui)
 - [x] Phase 1 MVP — split pipeline, review UI, settings, Docker (see [ROADMAP.md](.project_documents/ROADMAP.md))
-- [x] Phase 2 — TMDB metadata, library/show/episode UI, scoped scans, favicon (see [ROADMAP.md](.project_documents/ROADMAP.md))
 
 ## Sprint: Backend — Phase 3 learning & automation
 
+- [x] Phase 2 — TMDB metadata, library/show/episode UI, scoped scans, favicon (see [ROADMAP.md](.project_documents/ROADMAP.md))
 - [x] Show profiles and split-point history — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
 - [x] Per-show auto-split toggles — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
 - [x] Confidence tracking from approvals and overrides — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
 - [x] Automatic mode by season after threshold (depends: 3) — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
 - [x] Automatic mode by show after threshold (depends: 3) — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
-- [ ] Mark-as-wrong feedback — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
-- [ ] Re-split with concat reconstruction — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
+- [x] Re-split with concat reconstruction — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
 - [ ] Profile reset — see [PLAN-phase3-learning.md](.project_documents/PLAN-phase3-learning.md) [sprint:Backend]
 - [ ] (validation: Backend) [Backend] Validation [sprint:Backend]
 
