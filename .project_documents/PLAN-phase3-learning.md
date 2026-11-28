@@ -100,8 +100,8 @@ enough. TV only. No movies, no anime review yet.
 - Tests: build clean; badge reflects profile state.
 
 ### 4. Re-split control in review UI (draft)
-- Status: backing API is live (`POST /api/v1/queue/{id}/resplit`, task-10); the
-  review UI has no control for it yet.
+- Status: done. `POST /api/v1/queue/{id}/resplit` (task-10) is wired into
+  `EpisodeReview.tsx` as a **Re-split** action; the plan item is checked.
 - File map: `frontend/src/pages/EpisodeReview.tsx` (actions/confirm panel),
   `frontend/src/api.ts` (resplit call), `frontend/src/pages/EpisodeReview.tsx`
   history/lineage list for the child job.
@@ -114,8 +114,8 @@ enough. TV only. No movies, no anime review yet.
   the message, do not hide it).
 - Tests: `tsc` build clean; resplit posts the edited point; failed resplit shows
   the server error and leaves the parent job intact.
-- Draft note: the child renders through the same review shell as any split job,
-  so no new page is needed — lineage display is task 2 above.
+- Implementation note: the child renders through the same review shell as any
+  split job, so no new page is needed — lineage display is task 2 above.
 
 ## Acceptance
 

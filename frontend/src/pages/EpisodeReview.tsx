@@ -56,6 +56,11 @@ export default function EpisodeReview() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [episodeScanBusy, setEpisodeScanBusy] = useState(false);
+  const [resplitTime, setResplitTime] = useState('');
+  const [resplitNotice, setResplitNotice] = useState('');
+  const [childJob, setChildJob] = useState<BackendJob | null>(null);
+  const [pendingChildId, setPendingChildId] = useState<number | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const searchKeyRef = useRef('');
 
   useEffect(() => {
@@ -106,6 +111,8 @@ export default function EpisodeReview() {
     setSplitPoints([])
     setSelected(0)
     setActionError('')
+    setChildJob(null)
+    setResplitNotice('')
     const paths = new Set(found?.episode.files.map((file) => file.filePath) ?? [])
     if (!found || paths.size === 0) return
 
@@ -118,6 +125,14 @@ export default function EpisodeReview() {
         )
         if (cancelled || !match) return
         setJob(match)
+        setResplitTime(
+          match.selected_point === null || match.selected_point === undefined
+            ? ''
+            : String(match.selected_point),
+        )
+        setChildJob(
+          (jobs.find((item) => item.parent_job_id === match.id) as BackendJob | undefined) ?? null,
+        )
 
         let points: number[] = []
         try {
@@ -143,7 +158,35 @@ export default function EpisodeReview() {
     return () => {
       cancelled = true
     }
-  }, [jobLookupKey])
+  }, [jobLookupKey, reloadKey])
+
+  // A re-split runs in the background; follow the child until it leaves the
+  // processing states, then reload the queue and the review shell for it.
+  useEffect(() => {
+    if (pendingChildId === null) return
+    let cancelled = false
+    let timer: number | undefined
+    const poll = async () => {
+      try {
+        const child = (await api.getJob(pendingChildId)) as BackendJob
+        if (cancelled) return
+        setChildJob(child)
+        if (child.status === 'queued' || child.status === 'processing') {
+          timer = window.setTimeout(() => void poll(), 2000)
+        } else {
+          setPendingChildId(null)
+          setReloadKey((value) => value + 1)
+        }
+      } catch {
+        if (!cancelled) setPendingChildId(null)
+      }
+    }
+    void poll()
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [pendingChildId])
 
   const runAction = async (jobId: number, action: () => Promise<unknown>) => {
     setBusy(true)
@@ -188,6 +231,24 @@ export default function EpisodeReview() {
       ? `${selectedFrame.timestamp - centerTime >= 0 ? '+' : ''}${(selectedFrame.timestamp - centerTime).toFixed(1)}s`
       : 'selected frame'
   const canReview = job?.status === 'awaiting_review'
+  const resplitDisabled = Boolean(
+    !job ||
+      job.status !== 'completed' ||
+      job.parent_job_id ||
+      job.expected_episodes < 2 ||
+      childJob,
+  )
+  const resplitTitle = !job
+    ? 'No split job to re-split.'
+    : job.parent_job_id
+      ? 'A re-split child cannot be re-split again.'
+      : job.status !== 'completed'
+        ? 'Re-split needs a completed split job.'
+        : job.expected_episodes < 2
+          ? 'Only dual-episode splits can be re-split.'
+          : childJob
+            ? `Job already has a re-split child (job ${childJob.id}).`
+            : 'Rebuild both parts at the edited split point without re-encoding.'
   const alreadyReviewed = Boolean(
     episode.reviewedAt || episode.approvedAsIs || episode.overridePoint !== null,
   )
@@ -296,6 +357,29 @@ export default function EpisodeReview() {
   const handleClearReview = () => {
     if (busy || !alreadyReviewed) return
     void runEpisodeReviewAction(() => clearEpisodeReview(episode.id), false)
+  }
+
+  const handleResplit = async () => {
+    if (!job || resplitDisabled) return
+    const time = Number.parseFloat(resplitTime)
+    if (!Number.isFinite(time) || time <= 0) {
+      setActionError('Enter a valid re-split time in seconds.')
+      return
+    }
+    setBusy(true)
+    setActionError('')
+    setResplitNotice('')
+    try {
+      const result = await api.resplitJob(job.id, time)
+      setResplitNotice(
+        `Re-split queued as job ${result.job_id} from job ${result.parent_job_id} at ${formatTime(result.selected_point)}.`,
+      )
+      setPendingChildId(result.job_id)
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -515,6 +599,37 @@ export default function EpisodeReview() {
                 Use time
               </button>
             </div>
+
+            <div className="manual-row">
+              <label htmlFor="resplit-time">Re-split time (seconds)</label>
+              <input
+                id="resplit-time"
+                type="number"
+                value={resplitTime}
+                placeholder="e.g. 700"
+                onChange={(event) => setResplitTime(event.target.value)}
+                disabled={busy || resplitDisabled}
+              />
+              <button
+                className="ghost"
+                type="button"
+                onClick={() => void handleResplit()}
+                disabled={busy || resplitDisabled}
+                title={resplitTitle}
+              >
+                <Icon name="candidate" size={13} /> Re-split
+              </button>
+            </div>
+            {resplitNotice && (
+              <div className="review-notice" role="status">
+                <Icon name="check" size={14} /> {resplitNotice}
+              </div>
+            )}
+            {childJob && (
+              <p className="muted tiny">
+                Re-split child job {childJob.id} · {childJob.status.replace('_', ' ')}
+              </p>
+            )}
 
             <div className="form-actions">
               <button className="danger" type="button" onClick={handleReject} disabled={busy || !canReview}>

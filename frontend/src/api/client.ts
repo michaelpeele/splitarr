@@ -121,6 +121,7 @@ export interface BackendJob {
   detection_method?: string | null
   split_points_json: string
   selected_point?: number | null
+  parent_job_id?: number | null
   error_message?: string | null
   created_at?: string | null
 }
@@ -128,6 +129,13 @@ export interface BackendJob {
 export interface ReviewFrame {
   timestamp: number
   url: string
+}
+
+export interface ResplitOut {
+  status: string
+  job_id: number
+  parent_job_id: number
+  selected_point: number
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -167,6 +175,11 @@ export const api = {
     request<any>(`/queue/${id}/manual`, {
       method: 'POST',
       body: JSON.stringify({ selected_time: time }),
+    }),
+  resplitJob: (id: number, selectedPoint: number) =>
+    request<ResplitOut>(`/queue/${id}/resplit`, {
+      method: 'POST',
+      body: JSON.stringify({ selected_point: selectedPoint }),
     }),
   cancelJob: (id: number) =>
     request<any>(`/queue/${id}/cancel`, { method: 'POST' }),
