@@ -1,10 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { api, type BackendJob, type BackendShowProfile } from '../api/client';
 import Icon from '../components/atoms/Icon';
 import EpisodeRow from '../components/molecules/EpisodeRow';
 import SeasonTabs from '../components/molecules/SeasonTabs';
 import { useLibrary } from '../context/LibraryContext';
-import { posterUrl, type Show } from '../data/library';
+import { groupSeasonEpisodes, posterUrl, type Show } from '../data/library';
+
+function settingNumber(value: unknown, fallback: number): number {
+  const raw =
+    value && typeof value === 'object' && 'value' in value
+      ? (value as { value?: unknown }).value
+      : value;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 export default function ShowDetail() {
   const { showId } = useParams();
@@ -17,6 +27,7 @@ export default function ShowDetail() {
     unhideShow,
     selectedLibraryId,
     startScopedScan,
+    startScopedProbe,
     scan,
   } = useLibrary();
   const [detail, setDetail] = useState<Show | null>(() => getShow(showId) ?? null);
@@ -25,14 +36,29 @@ export default function ShowDetail() {
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [scanBusy, setScanBusy] = useState<'show' | 'season' | null>(null);
+  const [scanBusy, setScanBusy] = useState<'show' | 'season' | 'probe' | null>(null);
   const [scanError, setScanError] = useState('');
+  const [queueBusy, setQueueBusy] = useState<'show' | 'season' | null>(null);
+  const [queueNotice, setQueueNotice] = useState('');
+  const [queueError, setQueueError] = useState('');
+  const [profile, setProfile] = useState<BackendShowProfile | null>(null);
+  const [autoJobs, setAutoJobs] = useState<BackendJob[]>([]);
+  const [autoThresholds, setAutoThresholds] = useState({ season: 3, show: 5 });
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoError, setAutoError] = useState('');
+  const [analysisJobs, setAnalysisJobs] = useState<{ id: number; status: string }[]>([]);
   const [posterFailed, setPosterFailed] = useState(false);
+  const [backdropFailed, setBackdropFailed] = useState(false);
   const poster = posterUrl(detail?.posterPath ?? null, 'w342');
+  const backdrop = backdropFailed ? null : posterUrl(detail?.backdropPath ?? null, 'w1280');
 
   useEffect(() => {
     setPosterFailed(false)
   }, [detail?.posterPath])
+
+  useEffect(() => {
+    setBackdropFailed(false)
+  }, [detail?.backdropPath])
 
   useEffect(() => {
     let cancelled = false
@@ -47,7 +73,7 @@ export default function ShowDetail() {
     setNotFound(false)
     setLoadError('')
     setDetail(null)
-    loadShow(showId)
+    loadShow(showId, true)
       .then((result) => {
         if (cancelled) return
         if (!result) {
@@ -71,6 +97,100 @@ export default function ShowDetail() {
       cancelled = true
     }
   }, [showId, loadShow])
+
+  useEffect(() => {
+    if (!detail) return
+    let cancelled = false
+    setAutoError('')
+    ;(async () => {
+      try {
+        const [nextProfile, settings, jobs] = await Promise.all([
+          api.getShowProfile(Number(detail.id)),
+          api.getSettings().catch(() => ({} as Record<string, any>)),
+          api.getQueue().catch(() => []),
+        ])
+        if (cancelled) return
+        setProfile(nextProfile)
+        setAutoJobs(jobs as BackendJob[])
+        // Pick up analyses that were already running before this page opened.
+        const fileIds = new Set(
+          detail.episodes.flatMap((episode) => episode.files.map((file) => file.id)),
+        )
+        setAnalysisJobs(
+          (jobs as BackendJob[])
+            .filter(
+              (job) =>
+                (job.status === 'pending' || job.status === 'analyzing') &&
+                job.episode_file_id != null &&
+                fileIds.has(Number(job.episode_file_id)),
+            )
+            .map((job) => ({ id: job.id, status: job.status })),
+        )
+        setAutoThresholds({
+          season: settingNumber(settings.season_auto_threshold, 3),
+          show: settingNumber(settings.show_auto_threshold, 5),
+        })
+      } catch (err) {
+        if (!cancelled) setAutoError(err instanceof Error ? err.message : String(err))
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [detail?.id])
+
+  const seasonByFile = useMemo(() => {
+    const map = new Map<number, number>()
+    detail?.episodes.forEach((episode) => {
+      episode.files.forEach((file) => map.set(file.id, episode.season))
+    })
+    return map
+  }, [detail])
+
+  useEffect(() => {
+    const active = analysisJobs.filter(
+      (job) => job.status === 'pending' || job.status === 'analyzing',
+    )
+    if (active.length === 0) return
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
+      try {
+        const rows = await Promise.all(active.map((job) => api.getJob(job.id)))
+        if (cancelled) return
+        setAnalysisJobs((current) =>
+          current.map((job) => {
+            const row = rows.find((item) => item.id === job.id)
+            return row ? { id: job.id, status: String(row.status) } : job
+          }),
+        )
+      } catch {
+        // Leave the states as they are; the next poll retries.
+      }
+    }, 3000)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [analysisJobs])
+
+  const acceptedBySeason = useMemo(() => {
+    const counts: Record<number, number> = {}
+    if (!profile) return counts
+    const jobSeason = new Map<number, number>()
+    autoJobs.forEach((job) => {
+      const fileId = job.episode_file_id
+      if (fileId === null || fileId === undefined) return
+      const seasonNumber = seasonByFile.get(Number(fileId))
+      if (seasonNumber !== undefined) jobSeason.set(job.id, seasonNumber)
+    })
+    profile.history.forEach((entry) => {
+      if (!entry.was_correct || entry.split_job_id == null) return
+      const seasonNumber = jobSeason.get(entry.split_job_id)
+      if (seasonNumber === undefined) return
+      counts[seasonNumber] = (counts[seasonNumber] ?? 0) + 1
+    })
+    return counts
+  }, [profile, autoJobs, seasonByFile])
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
@@ -106,6 +226,65 @@ export default function ShowDetail() {
     }
   }
 
+  const handleQueueReviews = async (scope: 'show' | 'season', id: number) => {
+    setQueueError('')
+    setQueueNotice('')
+    setQueueBusy(scope)
+    try {
+      const result = await api.queueReviewJobs(scope, id)
+      if (result.queued > 0) {
+        setAnalysisJobs(result.job_ids.map((jobId) => ({ id: jobId, status: 'pending' })))
+      }
+      const noun = result.queued === 1 ? 'job' : 'jobs'
+      setQueueNotice(
+        result.queued > 0
+          ? `Queued ${result.queued} review ${noun}${
+              result.skipped ? ` (${result.skipped} skipped)` : ''
+            }. Analysis runs in the background; open an episode to review it.`
+          : 'Nothing new to queue: no dual-episode file is missing a live job or an existing split.',
+      )
+    } catch (err) {
+      setQueueError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setQueueBusy(null)
+    }
+  }
+
+  const handleAutoMode = async (value: number) => {
+    if (!detail || !profile || autoBusy) return
+    setAutoBusy(true)
+    setAutoError('')
+    try {
+      const updated = await api.updateShowProfile(Number(detail.id), {
+        auto_split_enabled: value,
+        preference:
+          value === 1 ? 'split_always' : value === -1 ? 'split_never' : 'review_first',
+      })
+      setProfile(updated)
+    } catch (err) {
+      setAutoError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setAutoBusy(false)
+    }
+  }
+
+  const handleProbe = async (id: number) => {
+    if (!selectedLibraryId) {
+      setScanError('No library selected')
+      return
+    }
+    setScanError('')
+    setScanBusy('probe')
+    try {
+      const result = await startScopedProbe(id, selectedLibraryId)
+      if (!result) setScanError('Could not start runtime probe')
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setScanBusy(null)
+    }
+  }
+
   if (loading) {
     return <div className="loading-state panel">Loading show…</div>
   }
@@ -122,17 +301,52 @@ export default function ShowDetail() {
   }
 
   const seasonNumbers = detail.seasonNumbers.length ? detail.seasonNumbers : [1];
+  const analysisActive = analysisJobs.filter(
+    (job) => job.status === 'pending' || job.status === 'analyzing',
+  ).length;
+  const analysisAnalyzing = analysisJobs.filter(
+    (job) => job.status === 'analyzing',
+  ).length;
+  const analysisQueued = analysisJobs.filter((job) => job.status === 'pending').length;
+  const seasonAccepted = acceptedBySeason[season] ?? 0;
+  const showAccepted = profile?.history.filter((entry) => entry.was_correct).length ?? 0;
   const episodes = detail.episodes.filter((episode) => episode.season === season);
+  const episodeGroups = groupSeasonEpisodes(episodes);
   const candidateClass = detail.candidate
   const candidateLabel =
     detail.candidate === 'ready'
-      ? 'Candidate ready'
+      ? 'Candidate'
       : detail.candidate === 'pending'
-        ? 'Metadata pending'
+        ? 'Candidate pending'
         : 'Not candidate';
   const candidateDisabled = busy || detail.hidden || detail.pendingHide;
   const selectedSeasonId = detail.seasonIds[season];
   const canScan = Boolean(selectedLibraryId && !scan?.active && !busy && !scanBusy);
+  const seasonFileCount = new Set(
+    episodes.flatMap((episode) => episode.files.map((file) => file.id)),
+  ).size;
+  const splitOutputCount = new Set(
+    episodes.flatMap((episode) => episode.splitOutputs.map((output) => output.id)),
+  ).size;
+  const splitEpisodeCount = episodes.filter(
+    (episode) => episode.splitOutputs.length > 0,
+  ).length;
+  // One flagged file can hold two episodes; count review units, not rows.
+  const flaggedCount = episodeGroups.filter((group) =>
+    group.episodes.some(
+      (episode) =>
+        episode.potentialDouble &&
+        !episode.reviewedAt &&
+        !episode.approvedAsIs &&
+        episode.splitOutputs.length === 0,
+    ),
+  ).length;
+  const seasonBaseline = detail.seasonBaselines[season] ?? null;
+  const seasonBaselineLabel = seasonBaseline?.minutes
+    ? `Runtime baseline ${Math.round(seasonBaseline.minutes)} min ${
+        seasonBaseline.source === 'measured' ? '(measured from files)' : '(TMDB sample)'
+      }`
+    : null;
 
   return (
     <div className="page">
@@ -152,9 +366,30 @@ export default function ShowDetail() {
         </div>
       )}
 
-      <div className="detail-backdrop" />
+      {queueError && (
+        <div className="error-banner" role="alert">
+          <Icon name="close" size={13} /> {queueError}
+        </div>
+      )}
 
-      <header className="detail-header">
+      {queueNotice && (
+        <div className="notice-banner" role="status">
+          <Icon name="check" size={13} /> {queueNotice}
+        </div>
+      )}
+
+      <div className={`detail-hero${backdrop ? ' has-image' : ''}`}>
+        {backdrop && (
+          <img
+            className="detail-hero-image"
+            src={backdrop}
+            alt=""
+            onError={() => setBackdropFailed(true)}
+          />
+        )}
+        <div className="detail-hero-scrim" aria-hidden="true" />
+
+        <header className="detail-header">
         <div className="detail-poster">
           {poster && !posterFailed ? (
             <img
@@ -166,7 +401,19 @@ export default function ShowDetail() {
           ) : (
             <span className="poster-fallback">{detail.posterLabel}</span>
           )}
-          <span className="poster-kind">TV</span>
+          {analysisActive > 0 && (
+            <div className="poster-analyzing" role="status">
+              <span className="spinner lg" />
+              <span>
+                {analysisAnalyzing > 0
+                  ? `${analysisAnalyzing} analyzing`
+                  : `${analysisQueued} queued`}
+              </span>
+              {analysisAnalyzing > 0 && analysisQueued > 0 && (
+                <span className="tiny">{analysisQueued} queued</span>
+              )}
+            </div>
+          )}
         </div>
         <div className="detail-copy">
           <h2 className="detail-title">{detail.title}</h2>
@@ -186,21 +433,40 @@ export default function ShowDetail() {
               className="ghost"
               type="button"
               disabled={!canScan}
-              title={scan?.active ? `Scan active: ${scan.status}` : 'Scan show metadata'}
+              title={scan?.active ? `Scan active: ${scan.status}` : 'Refresh show metadata from TMDB'}
               onClick={() => void handleScan('show', Number(detail.id), 'show')}
             >
-              <Icon name="scan" size={12} /> Scan show
+              <Icon name="scan" size={12} /> Refresh metadata
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              disabled={!selectedLibraryId || !canScan}
+              title={scan?.active ? `Scan active: ${scan.status}` : 'Read file runtimes for this show'}
+              onClick={() => void handleProbe(Number(detail.id))}
+            >
+              <Icon name="activity" size={12} /> Probe episodes
             </button>
             <button
               className="ghost"
               type="button"
               disabled={!canScan || !selectedSeasonId}
-              title={scan?.active ? `Scan active: ${scan.status}` : `Scan season ${season}`}
+              title={scan?.active ? `Scan active: ${scan.status}` : `Refresh season ${season} metadata`}
               onClick={() =>
                 selectedSeasonId && void handleScan('season', selectedSeasonId, `season ${season}`)
               }
             >
-              <Icon name="scan" size={12} /> Scan season {season}
+              <Icon name="scan" size={12} /> Refresh season {season}
+            </button>
+            <button
+              className="ghost"
+              type="button"
+              disabled={queueBusy !== null}
+              title="Queue split review jobs for every dual-episode file in this show"
+              onClick={() => void handleQueueReviews('show', Number(detail.id))}
+            >
+              <Icon name="candidate" size={12} />{' '}
+              {queueBusy === 'show' ? 'Queueing…' : 'Queue reviews'}
             </button>
             <button
               className="ghost"
@@ -210,13 +476,13 @@ export default function ShowDetail() {
                 run(() =>
                   setCandidate(
                     detail.id,
-                    detail.candidate === 'off' ? 'pending' : 'off',
+                    detail.candidate === 'ready' ? 'off' : 'ready',
                   ),
                 )
               }
             >
               <Icon name="candidate" size={12} />{' '}
-              {detail.candidate === 'off' ? 'Add candidate' : 'Remove candidate'}
+              {detail.candidate === 'ready' ? 'Remove candidate' : 'Add candidate'}
             </button>
             {detail.hidden || detail.pendingHide ? (
               <button
@@ -239,7 +505,8 @@ export default function ShowDetail() {
             )}
           </div>
         </div>
-      </header>
+        </header>
+      </div>
 
       <SeasonTabs
         seasons={detail.seasons}
@@ -248,11 +515,99 @@ export default function ShowDetail() {
         onSelect={setSeason}
       />
 
+      <section className="auto-split-bar panel">
+        <span className="auto-split-heading">
+          <Icon name="candidate" size={14} /> Auto-split
+        </span>
+        <span
+          className="auto-split-progress muted tiny"
+          title="Auto mode turns on for new analyses once these accepted split points reach the thresholds."
+        >
+          Season {season}: {seasonAccepted}/{autoThresholds.season} accepted · Show:{' '}
+          {showAccepted}/{autoThresholds.show}
+        </span>
+        <label className="auto-split-mode">
+          <span className="muted tiny">Mode</span>
+          <select
+            value={profile?.auto_split_enabled ?? 0}
+            onChange={(event) => void handleAutoMode(Number(event.target.value))}
+            disabled={autoBusy || !profile}
+            aria-label="Auto-split mode"
+          >
+            <option value={0}>Review first</option>
+            <option value={1}>Always split</option>
+            <option value={-1}>Never auto-split</option>
+          </select>
+        </label>
+      </section>
+      {autoError && (
+        <div className="error-banner" role="alert">
+          <Icon name="close" size={13} /> {autoError}
+        </div>
+      )}
+
+      <div className="season-summary">
+        <span>
+          {episodes.length} {episodes.length === 1 ? 'episode' : 'episodes'}
+        </span>
+        <span>
+          {seasonFileCount} source {seasonFileCount === 1 ? 'file' : 'files'}
+        </span>
+        {splitOutputCount > 0 && (
+          <span className="season-split">
+            {splitEpisodeCount} {splitEpisodeCount === 1 ? 'episode' : 'episodes'} split ·{' '}
+            {splitOutputCount} {splitOutputCount === 1 ? 'file' : 'files'}
+          </span>
+        )}
+        <span className={flaggedCount ? 'season-flag' : 'season-clear'}>
+          {flaggedCount} flagged for review
+        </span>
+        {analysisActive > 0 && (
+          <span className="season-analyzing">
+            <span className="spinner" />{' '}
+            {analysisAnalyzing > 0
+              ? `${analysisAnalyzing} analyzing`
+              : `${analysisQueued} queued`}
+            {analysisAnalyzing > 0 && analysisQueued > 0 ? ` · ${analysisQueued} queued` : ''}
+          </span>
+        )}
+        {flaggedCount > 0 && (
+          <button
+            className="text-button"
+            type="button"
+            disabled={queueBusy !== null || !selectedSeasonId}
+            title="Queue split review jobs for this season's dual-episode files"
+            onClick={() =>
+              selectedSeasonId && void handleQueueReviews('season', selectedSeasonId)
+            }
+          >
+            {queueBusy === 'season' ? 'Queueing…' : `Queue ${flaggedCount} for review`}
+          </button>
+        )}
+        {seasonBaselineLabel ? (
+          <span title="Episodes whose file has no usable TMDB runtime are judged against this sampled episode length">
+            {seasonBaselineLabel}
+          </span>
+        ) : null}
+      </div>
+
       <section className="episode-list">
         {episodes.length === 0 ? (
           <div className="empty-state tiny">No episodes in this season.</div>
         ) : (
-          episodes.map((episode) => <EpisodeRow key={episode.id} episode={episode} />)
+          <>
+            <div className="episode-list-header" aria-hidden="true">
+              <span />
+              <span />
+              <span>Episode</span>
+              <span>Title</span>
+              <span>Runtime</span>
+              <span>Source file</span>
+            </div>
+            {episodeGroups.map((group) => (
+              <EpisodeRow key={group.id} episodes={group.episodes} />
+            ))}
+          </>
         )}
       </section>
     </div>

@@ -61,6 +61,12 @@ def parse_filename(filename: str) -> Optional[Tuple[str, int, List[int]]]:
     return title, season, episodes
 
 
+def covered_episode_count(filename: str) -> int:
+    """How many episodes a filename claims to hold (0 when unparseable)."""
+    info = parse_filename(filename)
+    return len(info[2]) if info else 0
+
+
 def is_dual_episode(filename: str) -> bool:
     """Check if filename indicates multiple episodes in one file."""
     info = parse_filename(filename)

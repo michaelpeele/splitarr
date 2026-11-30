@@ -18,7 +18,6 @@ from models import MediaFile, SplitJob
 from services.detector import probe_duration
 from services import splitter
 from test_api_flow import (
-    OUTPUT_DIR,
     _find_awaiting_job,
     _register_folder,
     _start_scan,
@@ -95,7 +94,7 @@ def _assert_paths_exist(paths):
 
 
 def test_resplit_p1_after_p0_rebuilds_durations_and_keeps_parent(client, tmp_path):
-    parent_id, _media, title = _completed_parent(client, tmp_path)
+    parent_id, media, title = _completed_parent(client, tmp_path)
     parent_before = _media_snapshot(parent_id)
 
     resp = client.post(f"/api/v1/queue/{parent_id}/resplit", json={"selected_point": 3.0})
@@ -112,8 +111,8 @@ def test_resplit_p1_after_p0_rebuilds_durations_and_keeps_parent(client, tmp_pat
     assert child["selected_point"] == 3.0
     assert child["error_message"] is None
 
-    part1 = Path(OUTPUT_DIR) / f"{title}.S01E01.mkv"
-    part2 = Path(OUTPUT_DIR) / f"{title}.S01E02.mkv"
+    part1 = media.parent / f"{title}.S01E01.mkv"
+    part2 = media.parent / f"{title}.S01E02.mkv"
     assert part1.exists() and part2.exists()
     assert abs(probe_duration(str(part1)) - 3.0) <= 0.5
     assert abs(probe_duration(str(part2)) - 1.0) <= 0.5
@@ -148,8 +147,47 @@ def test_resplit_p1_after_p0_rebuilds_durations_and_keeps_parent(client, tmp_pat
     assert _children(parent_id) == [child_id]
 
 
+def test_resplit_child_can_be_merged_back(client, tmp_path):
+    """A re-split child owns two parts, so it can be merged back from the UI."""
+    parent_id, media, title = _completed_parent(client, tmp_path)
+    resp = client.post(f"/api/v1/queue/{parent_id}/resplit", json={"selected_point": 3.0})
+    assert resp.status_code == 200, resp.text
+    child_id = resp.json()["job_id"]
+    child = _wait_for_job(client, child_id)
+    assert child["status"] == "completed", child
+
+    merge = client.post(f"/api/v1/queue/{child_id}/merge")
+    assert merge.status_code == 200, merge.text
+    assert merge.json()["parent_job_id"] == child_id
+    merge_job = _wait_for_job(client, merge.json()["job_id"])
+    assert merge_job["status"] == "completed", merge_job["error_message"]
+    assert merge_job["kind"] == "merge"
+
+    assert media.exists()
+    assert abs(probe_duration(str(media)) - 4.0) <= 0.5
+    assert not (media.parent / f"{title}.S01E01.mkv").exists()
+    assert not (media.parent / f"{title}.S01E02.mkv").exists()
+
+    with SessionLocal() as db:
+        parent = db.get(SplitJob, parent_id)
+        assert parent.status == "merged"
+        assert (
+            db.query(MediaFile).filter(MediaFile.split_job_id == child_id).count()
+            == 0
+        )
+        assert (
+            db.query(MediaFile).filter(MediaFile.split_job_id == parent_id).count()
+            == 0
+        )
+
+    new_job = _find_awaiting_job(client, str(media))
+    assert new_job is not None, "merge should queue a job for a new split point"
+    assert new_job["kind"] == "split"
+    assert new_job["selected_point"] == 3.0
+
+
 def test_resplit_p1_before_p0_rebuilds_durations(client, tmp_path):
-    parent_id, _media, title = _completed_parent(client, tmp_path)
+    parent_id, media, title = _completed_parent(client, tmp_path)
 
     resp = client.post(f"/api/v1/queue/{parent_id}/resplit", json={"selected_point": 1.0})
     assert resp.status_code == 200, resp.text
@@ -161,8 +199,8 @@ def test_resplit_p1_before_p0_rebuilds_durations(client, tmp_path):
     assert child["status"] == "completed", child
     assert child["selected_point"] == 1.0
 
-    part1 = Path(OUTPUT_DIR) / f"{title}.S01E01.mkv"
-    part2 = Path(OUTPUT_DIR) / f"{title}.S01E02.mkv"
+    part1 = media.parent / f"{title}.S01E01.mkv"
+    part2 = media.parent / f"{title}.S01E02.mkv"
     assert abs(probe_duration(str(part1)) - 1.0) <= 0.5
     assert abs(probe_duration(str(part2)) - 3.0) <= 0.5
 
@@ -202,9 +240,10 @@ def test_resplit_rejects_non_completed_parent(client, tmp_path):
 
 
 def test_resplit_rejects_movie_filename(client, tmp_path):
-    parent_id, media, _title = _completed_parent(client, tmp_path)
+    parent_id, media, title = _completed_parent(client, tmp_path)
+    # The pre-split original is archived by default, so clone a split part.
     movie = media.parent / "Movie.2024.mkv"
-    shutil.copy2(media, movie)
+    shutil.copy2(media.parent / f"{title}.S01E01.mkv", movie)
 
     with SessionLocal() as db:
         parent = db.get(SplitJob, parent_id)
@@ -255,7 +294,7 @@ def test_resplit_uses_concat_demuxer_with_stream_copy(client, tmp_path, monkeypa
 
 
 def test_resplit_concat_failure_restores_parent_outputs(client, tmp_path, monkeypatch):
-    parent_id, _media, _title = _completed_parent(client, tmp_path)
+    parent_id, media, _title = _completed_parent(client, tmp_path)
     before = _media_snapshot(parent_id)
     _assert_paths_exist(before["paths"])
 
@@ -279,11 +318,11 @@ def test_resplit_concat_failure_restores_parent_outputs(client, tmp_path, monkey
         assert (
             db.query(MediaFile).filter(MediaFile.split_job_id == child_id).count() == 0
         )
-    assert not list(Path(OUTPUT_DIR).glob(f".resplit_{child_id}_*"))
+    assert not list(media.parent.glob(f".resplit_{child_id}_*"))
 
 
 def test_resplit_duration_failure_restores_parent_outputs(client, tmp_path, monkeypatch):
-    parent_id, _media, _title = _completed_parent(client, tmp_path)
+    parent_id, media, _title = _completed_parent(client, tmp_path)
     before = _media_snapshot(parent_id)
 
     real_probe = splitter.probe_duration
@@ -310,4 +349,51 @@ def test_resplit_duration_failure_restores_parent_outputs(client, tmp_path, monk
         assert (
             db.query(MediaFile).filter(MediaFile.split_job_id == child_id).count() == 0
         )
-    assert not list(Path(OUTPUT_DIR).glob(f".resplit_{child_id}_*"))
+    assert not list(media.parent.glob(f".resplit_{child_id}_*"))
+
+
+def test_resplit_moves_legacy_parts_into_the_source_folder(client, tmp_path):
+    """Parts written to the output folder move beside the source on re-split.
+
+    Splits made before source placement existed left their parts outside the
+    library, where Plex never sees them.
+    """
+    parent_id, media, title = _completed_parent(client, tmp_path)
+    legacy = tmp_path / "output"
+    legacy.mkdir()
+
+    with SessionLocal() as db:
+        rows = (
+            db.query(MediaFile)
+            .filter(MediaFile.split_job_id == parent_id)
+            .order_by(MediaFile.id)
+            .all()
+        )
+        for row in rows:
+            target = legacy / Path(row.final_path).name
+            shutil.move(row.final_path, target)
+            row.final_path = str(target)
+            row.file_size = target.stat().st_size
+        db.commit()
+
+    resp = client.post(f"/api/v1/queue/{parent_id}/resplit", json={"selected_point": 3.0})
+    assert resp.status_code == 200, resp.text
+    child = _wait_for_job(client, resp.json()["job_id"])
+    assert child["status"] == "completed", child
+
+    part1 = media.parent / f"{title}.S01E01.mkv"
+    part2 = media.parent / f"{title}.S01E02.mkv"
+    assert part1.exists() and part2.exists()
+    assert abs(probe_duration(str(part1)) - 3.0) <= 0.5
+    assert not list(legacy.glob("*.mkv")), "old parts stayed in the output folder"
+
+    with SessionLocal() as db:
+        for job_id in (parent_id, child["id"]):
+            paths = [
+                row.final_path
+                for row in db.query(MediaFile)
+                .filter(MediaFile.split_job_id == job_id)
+                .order_by(MediaFile.id)
+                .all()
+            ]
+            assert [Path(path).parent for path in paths] == [media.parent, media.parent]

@@ -1,14 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { api, type BackendJob, type EpisodeReviewOut, type ReviewFrame } from '../api/client';
+import {
+  api,
+  type BackendJob,
+  type EpisodeReviewOut,
+  type ReviewFrame,
+  type SplitOutput,
+} from '../api/client';
 import Icon from '../components/atoms/Icon';
 import ReviewFrameStrip from '../components/molecules/ReviewFrameStrip';
 import { useLibrary } from '../context/LibraryContext';
-import { applyEpisodeReview, findShowEpisode, type Episode, type Show } from '../data/library';
+import {
+  applyEpisodeReview,
+  findEpisodeGroup,
+  findShowEpisode,
+  groupSeasonEpisodes,
+  pad,
+  type Episode,
+  type EpisodeGroup,
+  type Show,
+} from '../data/library';
 import { formatTime } from '../utils/format';
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
+}
+
+function baseName(path: string): string {
+  const parts = path.split(/[\\/]/)
+  return parts[parts.length - 1] || path
 }
 
 function nearestFrameIndex(frames: ReviewFrame[], center: number | null): number {
@@ -33,12 +53,9 @@ export default function EpisodeReview() {
   const { episodeId } = useParams();
   const navigate = useNavigate();
   const {
-    shows,
-    loading: libraryLoading,
     loadShow,
     error: contextError,
     approveEpisodeAsIs,
-    overrideEpisode,
     clearEpisodeReview,
     selectedLibraryId,
     startScopedScan,
@@ -50,6 +67,7 @@ export default function EpisodeReview() {
   const [loadError, setLoadError] = useState('');
   const [job, setJob] = useState<BackendJob | null>(null);
   const [frames, setFrames] = useState<ReviewFrame[]>([]);
+  const [outputs, setOutputs] = useState<SplitOutput[]>([]);
   const [splitPoints, setSplitPoints] = useState<number[]>([]);
   const [selected, setSelected] = useState(0);
   const [manualTime, setManualTime] = useState('');
@@ -58,18 +76,20 @@ export default function EpisodeReview() {
   const [episodeScanBusy, setEpisodeScanBusy] = useState(false);
   const [resplitTime, setResplitTime] = useState('');
   const [resplitNotice, setResplitNotice] = useState('');
+  const [mergeNotice, setMergeNotice] = useState('');
   const [childJob, setChildJob] = useState<BackendJob | null>(null);
   const [pendingChildId, setPendingChildId] = useState<number | null>(null);
+  // A job queued from this page is analyzed in the background; follow it until
+  // it leaves the pending states so the frames and split point appear here.
+  const [pendingReviewJobId, setPendingReviewJobId] = useState<number | null>(null);
+  const [queueBusy, setQueueBusy] = useState(false);
+  const [queueNotice, setQueueNotice] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [history, setHistory] = useState<BackendJob[]>([]);
   const searchKeyRef = useRef('');
 
   useEffect(() => {
-    if (libraryLoading) {
-      setLoading(true)
-      return
-    }
-    const key = `${episodeId ?? ''}|${shows.map((item) => item.id).join(',')}`
+    const key = episodeId ?? ''
     if (searchKeyRef.current === key) return
     searchKeyRef.current = key
 
@@ -79,14 +99,19 @@ export default function EpisodeReview() {
     setLoadError('')
     ;(async () => {
       try {
-        let match: { show: Show; episode: Episode } | undefined
-        for (const item of shows) {
-          const full = await loadShow(item.id)
-          if (cancelled) return
-          match = findShowEpisode(full ? [full] : [item], episodeId)
-          if (match) break
+        const numericId = Number(episodeId)
+        if (!episodeId || !Number.isInteger(numericId) || numericId <= 0) {
+          if (!cancelled) setNotFound(true)
+          return
         }
+        // Ask the backend which show owns the episode. Crawling every show's
+        // detail until one contained it meant thousands of requests on a big
+        // library, which is what left this page on "Loading episode…".
+        const context = await api.getEpisodeContext(numericId)
         if (cancelled) return
+        const full = await loadShow(String(context.show_id))
+        if (cancelled) return
+        const match = full ? findShowEpisode([full], episodeId) : undefined
         setFound(match ?? null)
         setNotFound(!match)
       } catch (err) {
@@ -99,32 +124,56 @@ export default function EpisodeReview() {
     return () => {
       cancelled = true
     }
-  }, [episodeId, libraryLoading, loadShow, shows])
+  }, [episodeId, loadShow])
 
-  const jobLookupKey = found
-    ? [found.show.id, found.episode.id, ...found.episode.files.map((file) => file.filePath)].join('|')
+  // Review is per file: a dual-episode file resolves to the episodes it
+  // covers, so the page shows both and the nav steps file by file.
+  const activeGroup: EpisodeGroup | null = found
+    ? findEpisodeGroup(found.show, found.episode)
+    : null
+  const jobLookupKey = found && activeGroup
+    ? [
+        found.show.id,
+        ...activeGroup.episodes.map((item) => item.id),
+        ...activeGroup.files.map((file) => file.filePath),
+      ].join('|')
     : ''
 
   useEffect(() => {
     let cancelled = false
     setJob(null)
     setFrames([])
+    setOutputs([])
     setSplitPoints([])
     setSelected(0)
     setActionError('')
     setChildJob(null)
     setResplitNotice('')
+    setMergeNotice('')
     setHistory([])
-    const paths = new Set(found?.episode.files.map((file) => file.filePath) ?? [])
-    if (!found || paths.size === 0) return
+    const files = activeGroup?.files ?? found?.episode.files ?? []
+    const paths = new Set(files.map((file) => file.filePath))
+    const names = new Set(files.map((file) => baseName(file.filePath)))
+    const fileIds = new Set(files.map((file) => String(file.id)))
+    if (!found || files.length === 0) return
 
     ;(async () => {
       try {
         const jobs = await api.getQueue()
-        const match = jobs.find(
-          (item) =>
-            typeof item.source_path === 'string' && paths.has(item.source_path),
-        )
+        // A job keeps the path its file had when it was queued; a library
+        // rescan can move the media, so match on the linked file id and on the
+        // filename as well as the exact path.
+        const match = jobs.find((item) => {
+          if (
+            item.episode_file_id !== null &&
+            item.episode_file_id !== undefined &&
+            fileIds.has(String(item.episode_file_id))
+          ) {
+            return true
+          }
+          if (typeof item.source_path !== 'string') return false
+          return paths.has(item.source_path) || names.has(baseName(item.source_path))
+        })
         if (cancelled || !match) return
         setJob(match)
         setResplitTime(
@@ -159,6 +208,10 @@ export default function EpisodeReview() {
         const center = match.selected_point ?? points[0] ?? null
         setSelected(nearestFrameIndex(frameRows, center))
         setFrames(frameRows)
+
+        const outputRows = await api.getJobOutputs(match.id).catch(() => [])
+        if (cancelled) return
+        setOutputs(outputRows)
       } catch (err) {
         if (!cancelled) setActionError(errorMessage(err))
       }
@@ -197,6 +250,32 @@ export default function EpisodeReview() {
     }
   }, [pendingChildId])
 
+  useEffect(() => {
+    if (pendingReviewJobId === null) return
+    let cancelled = false
+    let timer: number | undefined
+    const poll = async () => {
+      try {
+        const current = (await api.getJob(pendingReviewJobId)) as BackendJob
+        if (cancelled) return
+        setJob(current)
+        if (current.status === 'pending' || current.status === 'analyzing') {
+          timer = window.setTimeout(() => void poll(), 4000)
+        } else {
+          setPendingReviewJobId(null)
+          setReloadKey((value) => value + 1)
+        }
+      } catch {
+        if (!cancelled) setPendingReviewJobId(null)
+      }
+    }
+    void poll()
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [pendingReviewJobId])
+
   const runAction = async (jobId: number, action: () => Promise<unknown>) => {
     setBusy(true)
     setActionError('')
@@ -230,6 +309,23 @@ export default function EpisodeReview() {
   const seasonEpisodes = show.episodes.filter(
     (item) => item.season === episode.season,
   )
+  // A dual-episode file is one review unit, so show every episode it covers
+  // together and let Previous/Next step between files rather than episodes.
+  const group = activeGroup ?? findEpisodeGroup(show, episode)
+  const anchorEpisode = group.episodes[0]
+  const seasonGroups = groupSeasonEpisodes(seasonEpisodes)
+  const groupPosition = seasonGroups.findIndex((item) => item.id === group.id)
+  const previousGroup = groupPosition > 0 ? seasonGroups[groupPosition - 1] : null
+  const nextGroup =
+    groupPosition >= 0 && groupPosition < seasonGroups.length - 1
+      ? seasonGroups[groupPosition + 1]
+      : null
+  const groupReviewed = group.episodes.every(
+    (item) => item.reviewedAt || item.approvedAsIs || item.overridePoint !== null,
+  )
+  const groupPotentialDouble = group.episodes.some((item) => item.potentialDouble)
+  const overridePoint =
+    group.episodes.find((item) => item.overridePoint !== null)?.overridePoint ?? null
   const centerTime = job?.selected_point ?? splitPoints[0] ?? null
   const safeSelected = frames.length
     ? Math.min(selected, frames.length - 1)
@@ -238,8 +334,15 @@ export default function EpisodeReview() {
   const frameOffset =
     selectedFrame && centerTime !== null
       ? `${selectedFrame.timestamp - centerTime >= 0 ? '+' : ''}${(selectedFrame.timestamp - centerTime).toFixed(1)}s`
-      : 'selected frame'
+      : ''
   const canReview = job?.status === 'awaiting_review'
+  // A queued review is analyzed in the background; make that visible where
+  // the frames will appear instead of leaving an empty frame box.
+  const analyzingJob = Boolean(
+    pendingReviewJobId !== null ||
+      job?.status === 'pending' ||
+      job?.status === 'analyzing',
+  )
   const resplitDisabled = Boolean(
     !job ||
       job.status !== 'completed' ||
@@ -247,6 +350,26 @@ export default function EpisodeReview() {
       job.expected_episodes < 2 ||
       childJob,
   )
+  // A merge rebuilds the pre-split file (archived original, or the two parts
+  // joined) and queues a fresh review job, so a lost original can be re-split.
+  const mergeDisabled = Boolean(
+    !job ||
+      job.status !== 'completed' ||
+      job.kind === 'merge' ||
+      (job.expected_episodes ?? 0) < 2 ||
+      outputs.length !== 2,
+  )
+  const mergeTitle = !job
+    ? 'No split job to merge.'
+    : job.kind === 'merge'
+      ? 'A merge job has nothing to merge back.'
+      : job.status !== 'completed'
+        ? 'Merge needs a completed split job.'
+        : (job.expected_episodes ?? 0) < 2
+          ? 'Only dual-episode splits can be merged.'
+          : outputs.length !== 2
+            ? 'Both split files must still exist.'
+            : 'Rebuild the pre-split file and queue a fresh review job for a new split point.'
   const resplitTitle = !job
     ? 'No split job to re-split.'
     : job.parent_job_id
@@ -258,36 +381,37 @@ export default function EpisodeReview() {
           : childJob
             ? `Job already has a re-split child (job ${childJob.id}).`
             : 'Rebuild both parts at the edited split point without re-encoding.'
-  const alreadyReviewed = Boolean(
-    episode.reviewedAt || episode.approvedAsIs || episode.overridePoint !== null,
+  const alreadyReviewed = group.episodes.every(
+    (item) => item.reviewedAt || item.approvedAsIs || item.overridePoint !== null,
   )
-  const showReviewState = Boolean(
-    episode.reviewedAt ||
-      episode.approvedAsIs ||
-      episode.overridePoint !== null ||
-      (episode.potentialDouble && !alreadyReviewed),
-  )
+  const showReviewState =
+    groupReviewed ||
+    groupPotentialDouble ||
+    group.episodes.some(
+      (item) => item.reviewedAt || item.approvedAsIs || item.overridePoint !== null,
+    )
 
   const applyReview = (review: EpisodeReviewOut) => {
-    setFound((current) =>
-      current
-        ? {
-            ...current,
-            show: applyEpisodeReview(current.show, current.episode.id, review),
-          }
-        : current,
-    )
+    setFound((current) => {
+      if (!current) return current
+      const show = applyEpisodeReview(current.show, String(review.id), review)
+      // Keep the episode in sync with the patched show; reading the old
+      // episode object left the review buttons stale until a page reload.
+      const episode =
+        show.episodes.find((item) => item.id === current.episode.id) ?? current.episode
+      return { show, episode }
+    })
   }
 
   const runEpisodeReviewAction = async (
-    action: () => Promise<EpisodeReviewOut>,
+    action: () => Promise<EpisodeReviewOut[]>,
     refreshJob: boolean,
   ) => {
     setBusy(true)
     setActionError('')
     try {
-      const review = await action()
-      applyReview(review)
+      const reviews = await action()
+      reviews.forEach(applyReview)
       if (refreshJob && job) {
         const updatedJob = await api.getJob(job.id)
         setJob(updatedJob)
@@ -309,7 +433,7 @@ export default function EpisodeReview() {
       setActionError('No library selected')
       return
     }
-    const id = Number(episode.id)
+    const id = Number(anchorEpisode.id)
     if (!Number.isInteger(id) || id <= 0) {
       setActionError('Invalid episode')
       return
@@ -335,9 +459,14 @@ export default function EpisodeReview() {
     void runAction(job.id, () => api.approveJob(job.id, time))
   }
 
-  const handleReject = () => {
+  // Rejecting keeps the file whole, so it also clears the review state that
+  // would otherwise bring the same episode back to the flagged list.
+  const handleRejectSplit = () => {
     if (!job || !canReview) return
-    void runAction(job.id, () => api.rejectJob(job.id))
+    void runEpisodeReviewAction(async () => {
+      await api.rejectJob(job.id)
+      return Promise.all(group.episodes.map((item) => approveEpisodeAsIs(item.id)))
+    }, true)
   }
 
   const handleManual = () => {
@@ -350,22 +479,12 @@ export default function EpisodeReview() {
     void runAction(job.id, () => api.manualSplit(job.id, time))
   }
 
-  const handleApproveAsIs = () => {
-    if (busy || alreadyReviewed) return
-    void runEpisodeReviewAction(() => approveEpisodeAsIs(episode.id), true)
-  }
-
-  const handleOverride = () => {
-    if (busy || alreadyReviewed || !canReview || !selectedFrame || !(selectedFrame.timestamp > 0)) return
-    void runEpisodeReviewAction(
-      () => overrideEpisode(episode.id, selectedFrame.timestamp),
-      true,
-    )
-  }
-
   const handleClearReview = () => {
     if (busy || !alreadyReviewed) return
-    void runEpisodeReviewAction(() => clearEpisodeReview(episode.id), false)
+    void runEpisodeReviewAction(
+      () => Promise.all(group.episodes.map((item) => clearEpisodeReview(item.id))),
+      false,
+    )
   }
 
   const handleResplit = async () => {
@@ -382,6 +501,51 @@ export default function EpisodeReview() {
       const result = await api.resplitJob(job.id, time)
       setResplitNotice(
         `Re-split queued as job ${result.job_id} from job ${result.parent_job_id} at ${formatTime(result.selected_point)}.`,
+      )
+      setPendingChildId(result.job_id)
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // A watched-folder scan is the only other thing that creates jobs, so a
+  // flagged file that was never scanned there has no review job at all.
+  const handleQueueReview = async () => {
+    if (queueBusy) return
+    setQueueBusy(true)
+    setActionError('')
+    setQueueNotice('')
+    try {
+      const result = await api.queueReviewJobs('episode', Number(anchorEpisode.id))
+      if (result.queued > 0 && result.job_ids.length > 0) {
+        setQueueNotice(
+          'Review job queued. Analysis is running; frames and a split point appear when it finishes.',
+        )
+        setPendingReviewJobId(result.job_ids[0])
+      } else {
+        setQueueNotice(
+          'Nothing to queue: no dual-episode file for this episode is available for a new split.',
+        )
+      }
+    } catch (err) {
+      setActionError(errorMessage(err))
+    } finally {
+      setQueueBusy(false)
+    }
+  }
+
+  const handleMerge = async () => {
+    if (!job || mergeDisabled) return
+    setBusy(true)
+    setActionError('')
+    setMergeNotice('')
+    setResplitNotice('')
+    try {
+      const result = await api.mergeJob(job.id)
+      setMergeNotice(
+        `Merging job ${job.id} back into one file as job ${result.job_id}. A new split point can be set when it finishes.`,
       )
       setPendingChildId(result.job_id)
     } catch (err) {
@@ -411,7 +575,9 @@ export default function EpisodeReview() {
             {seasonEpisodes.map((item) => (
               <button
                 key={item.id}
-                className={`mini-episode-row${item.id === episode.id ? ' active' : ''}`}
+                className={`mini-episode-row${
+                  group.episodes.some((member) => member.id === item.id) ? ' active' : ''
+                }`}
                 onClick={() => navigate(`/episodes/${item.id}/review`)}
               >
                 <Icon name={item.status === 'reviewed' ? 'check' : 'candidate'} size={12} />
@@ -437,35 +603,108 @@ export default function EpisodeReview() {
             )}
           </div>
 
-          <h2>{episode.code} · Review</h2>
-          <p className="muted tiny">
-            {show.title} · {episode.runtime || '—'} min ·{' '}
-            {episode.airDate ? `aired ${episode.airDate}` : 'no air date'}
-          </p>
-          {episode.overview && <p className="review-overview muted tiny">{episode.overview}</p>}
-          <p className="review-files muted tiny">
-            {episode.files.length
-              ? episode.files.map((file) => file.filePath).join(' · ')
-              : 'No linked media files'}
-          </p>
+          <nav className="review-nav" aria-label="File navigation">
+            {previousGroup ? (
+              <button
+                className="text-button review-nav-link"
+                type="button"
+                onClick={() => navigate(`/episodes/${previousGroup.episodes[0].id}/review`)}
+                title={`${previousGroup.code} · ${previousGroup.episodes
+                  .map((item) => item.title)
+                  .join(' · ')}`}
+              >
+                <Icon name="back" size={13} /> Previous File · {previousGroup.code}
+              </button>
+            ) : (
+              <span />
+            )}
+            {nextGroup ? (
+              <button
+                className="text-button review-nav-link review-nav-next"
+                type="button"
+                onClick={() => navigate(`/episodes/${nextGroup.episodes[0].id}/review`)}
+                title={`${nextGroup.code} · ${nextGroup.episodes
+                  .map((item) => item.title)
+                  .join(' · ')}`}
+              >
+                Next File · {nextGroup.code} <Icon name="chevron" size={13} />
+              </button>
+            ) : (
+              <span />
+            )}
+          </nav>
+
+          <h2>{group.code} · Review</h2>
+          {group.episodes.map((item) => (
+            <div className="review-episode-block" key={item.id}>
+              <h3>
+                {item.code} · {item.title}
+              </h3>
+              <p className="muted tiny">
+                {show.title} · {item.runtime || '—'} min ·{' '}
+                {item.airDate ? `aired ${item.airDate}` : 'no air date'}
+              </p>
+              {item.overview && (
+                <p className="review-overview muted tiny">{item.overview}</p>
+              )}
+            </div>
+          ))}
+          <div className="review-files">
+            {group.files.length === 0 ? (
+              <p className="muted tiny">No linked media files</p>
+            ) : (
+              group.files.map((file) => (
+                <div className="review-file" key={file.id}>
+                  <span className="episode-file-name" title={file.filePath}>
+                    {baseName(file.filePath)}
+                  </span>
+                  <span className="tiny muted">
+                    {file.durationSeconds ? formatTime(file.durationSeconds) : 'not probed'}
+                  </span>
+                  {file.coveredEpisodes.length > 1 && (
+                    <span
+                      className="coverage-chip"
+                      title="The filename names more than one episode in this file"
+                    >
+                      {file.coveredEpisodes.map((number) => `E${pad(number)}`).join('–')}
+                    </span>
+                  )}
+                  {file.potentialDouble && (
+                    <span className="status-chip warning">Runtime flag</span>
+                  )}
+                </div>
+              ))
+            )}
+            {groupPotentialDouble && !alreadyReviewed && (
+              <p className="muted tiny review-flag-note">
+                {group.files[0]?.durationSeconds
+                  ? `Measured ${formatTime(group.files[0].durationSeconds)} against ${
+                      anchorEpisode.runtime
+                        ? `${anchorEpisode.runtime} min`
+                        : 'the sampled season baseline'
+                    } - long enough to hold two episodes.`
+                  : 'Flagged as a likely two-episode file.'}
+              </p>
+            )}
+          </div>
           {showReviewState && (
             <div className="review-state">
-              {episode.approvedAsIs && (
+              {group.episodes.some((item) => item.approvedAsIs) && (
                 <span className="status-chip approved-chip">
-                  <Icon name="check" size={12} /> Approved as is
+                  <Icon name="check" size={12} /> Kept as one file
                 </span>
               )}
-              {episode.overridePoint !== null && (
+              {overridePoint !== null && (
                 <span className="status-chip">
-                  <Icon name="candidate" size={12} /> Override {formatTime(episode.overridePoint)}
+                  <Icon name="candidate" size={12} /> Override {formatTime(overridePoint)}
                 </span>
               )}
-              {episode.reviewedAt && (
+              {groupReviewed && (
                 <span className="status-chip muted-chip">
                   <Icon name="check" size={12} /> Reviewed
                 </span>
               )}
-              {episode.potentialDouble && !alreadyReviewed && (
+              {groupPotentialDouble && !alreadyReviewed && (
                 <span className="status-chip warning">
                   <Icon name="candidate" size={12} /> Potential double
                 </span>
@@ -475,7 +714,13 @@ export default function EpisodeReview() {
 
           {!job && (
             <div className="review-notice" role="status">
-              <Icon name="candidate" size={14} /> No split review job for this episode
+              <Icon name="candidate" size={14} /> No split review job for this file. Queue a
+              review to analyze it.
+            </div>
+          )}
+          {queueNotice && (
+            <div className="notice-banner" role="status">
+              <Icon name="check" size={13} /> {queueNotice}
             </div>
           )}
           {actionError && (
@@ -483,38 +728,53 @@ export default function EpisodeReview() {
               <Icon name="close" size={13} /> {actionError}
             </div>
           )}
+          {analyzingJob && (
+            <div className="analyzing-banner" role="status">
+              <span className="spinner" />
+              {job?.status === 'analyzing'
+                ? 'Analyzing the file and extracting split frames…'
+                : 'Queued for analysis…'}
+            </div>
+          )}
 
           <div className="review-actions">
             <button
-              className="ghost"
+              className="primary"
               type="button"
-              onClick={handleApproveAsIs}
-              disabled={busy || alreadyReviewed}
+              onClick={handleApprove}
+              disabled={busy || !canReview}
               title={
-                alreadyReviewed
-                  ? 'Clear review before approving again.'
-                  : 'Mark reviewed, clear potential double, create no split job.'
+                canReview
+                  ? 'Split the file at the selected frame and publish both parts into the library.'
+                  : 'Approve Split needs a linked job awaiting review.'
               }
             >
-              <Icon name="check" size={13} /> Approve as is
+              <Icon name="check" size={13} /> Approve Split
             </button>
             <button
-              className="ghost"
+              className="danger"
               type="button"
-              onClick={handleOverride}
-              disabled={busy || alreadyReviewed || !canReview || !selectedFrame || !(selectedFrame.timestamp > 0)}
+              onClick={handleRejectSplit}
+              disabled={busy || !canReview}
               title={
-                alreadyReviewed
-                  ? 'Clear review before overriding.'
-                  : !canReview
-                    ? 'Override requires a linked split job in awaiting review.'
-                    : !selectedFrame || !(selectedFrame.timestamp > 0)
-                      ? 'Select a frame with a positive timestamp.'
-                      : 'Use the selected frame timestamp for the split override.'
+                canReview
+                  ? 'Keep this file whole: cancel the split job and mark the episode reviewed.'
+                  : 'Reject Split needs a linked job awaiting review.'
               }
             >
-              <Icon name="candidate" size={13} /> Override
+              <Icon name="close" size={13} /> Reject Split
             </button>
+            {!job && (
+              <button
+                className="ghost"
+                type="button"
+                onClick={() => void handleQueueReview()}
+                disabled={queueBusy || busy}
+                title="Create a split job for this file and analyze it."
+              >
+                <Icon name="candidate" size={13} /> {queueBusy ? 'Queueing…' : 'Queue review'}
+              </button>
+            )}
             <button
               className="ghost"
               type="button"
@@ -522,11 +782,11 @@ export default function EpisodeReview() {
               disabled={busy || !alreadyReviewed}
               title={
                 alreadyReviewed
-                  ? 'Reset approved as is, override point, and reviewed at.'
+                  ? 'Reset the reviewed state for this episode.'
                   : 'No review state to clear.'
               }
             >
-              <Icon name="close" size={13} /> Clear review
+              <Icon name="close" size={13} /> Clear Review
             </button>
             <button
               className="ghost"
@@ -536,49 +796,87 @@ export default function EpisodeReview() {
               title={
                 scan?.active
                   ? `Scan active: ${scan.status}`
-                  : 'Scan episode metadata'
+                  : 'Scan this episode\'s file for metadata and a split point'
               }
             >
-              <Icon name="scan" size={13} /> Scan episode
+              <Icon name="scan" size={13} />
+              {group.files.length ? ' Rescan file' : ' Scan file'}
             </button>
           </div>
           <p className="muted tiny">
             {alreadyReviewed
-              ? 'Episode reviewed. Clear review before changing review state.'
-              : 'Approve as is needs no split job. Override needs an awaiting review split job.'}
+              ? 'Episode reviewed. Clear Review to change it.'
+              : canReview
+                ? 'Approve Split cuts at the selected frame and publishes both parts; Reject Split keeps the file whole.'
+                : 'Approve and Reject need a split job awaiting review.'}
           </p>
 
           <div className={job ? '' : 'review-disabled'}>
-            <ReviewFrameStrip
-              selected={safeSelected}
-              onSelect={setSelected}
-              frames={frames}
-            />
+            {frames.length > 0 ? (
+              <ReviewFrameStrip
+                selected={safeSelected}
+                onSelect={setSelected}
+                frames={frames}
+              />
+            ) : (
+              <div className="review-notice" role="status">
+                <Icon name="candidate" size={14} /> No frames extracted for this job yet
+              </div>
+            )}
 
-            <div className="large-frame">
+            <div className={`large-frame${analyzingJob ? ' is-analyzing' : ''}`}>
               <div className="large-frame-inner">
                 {selectedFrame ? (
                   <img className="large-frame-image" src={selectedFrame.url} alt="Selected split frame" />
-                ) : (
+                ) : analyzingJob ? null : (
                   <>
                     <Icon name="candidate" size={34} color="#4caf50" />
                     <strong>Selected frame</strong>
-                    <span className="muted tiny">{frameOffset}</span>
+                    <span className="muted tiny">
+                      {frames.length ? 'No frame image' : 'No frames for this job'}
+                    </span>
                   </>
                 )}
+                {analyzingJob && (
+                  <div className="frame-spinner-overlay" role="status">
+                    <span className="spinner lg" />
+                    <span>
+                      {job?.status === 'analyzing' ? 'Analyzing the file…' : 'Waiting in line…'}
+                    </span>
+                  </div>
+                )}
               </div>
+              <span className="frame-caption muted tiny">
+                {selectedFrame
+                  ? `${formatTime(selectedFrame.timestamp)}${frameOffset ? ` · ${frameOffset} vs split` : ''}`
+                  : 'Frames appear once the job has a split point.'}
+              </span>
             </div>
 
             <div className="review-controls">
-              <button className="ghost" type="button" onClick={() => setSelected(0)} disabled={!canReview}>&lt;&lt;</button>
+              <button
+                className="ghost"
+                type="button"
+                onClick={() =>
+                  setSelected((value) => Math.max(0, Math.min(value, frames.length - 1) - 1))
+                }
+                disabled={!frames.length || safeSelected <= 0}
+                title="Previous frame"
+              >
+                &lt;&lt;
+              </button>
               <span className="muted tiny">
                 frame {frames.length ? safeSelected + 1 : 0} / {frames.length || 0}
+                {selectedFrame ? ` · ${formatTime(selectedFrame.timestamp)}` : ''}
               </span>
               <button
                 className="ghost"
                 type="button"
-                onClick={() => setSelected(Math.max(0, frames.length - 1))}
-                disabled={!canReview}
+                onClick={() =>
+                  setSelected((value) => Math.min(frames.length - 1, Math.max(0, value) + 1))
+                }
+                disabled={!frames.length || safeSelected >= frames.length - 1}
+                title="Next frame"
               >
                 &gt;&gt;
               </button>
@@ -595,22 +893,78 @@ export default function EpisodeReview() {
               )}
             </div>
 
+            {outputs.length > 0 && (
+              <div className="split-summary">
+                <strong>Split outputs</strong>
+                {outputs.map((output) => (
+                  <div className="split-point split-output" key={output.id} title={output.final_path}>
+                    <span>{baseName(output.final_path)}</span>
+                    <span className="muted tiny">
+                      {output.duration_seconds ? formatTime(output.duration_seconds) : 'unknown length'}
+                      {output.file_size
+                        ? ` · ${(output.file_size / 1024 / 1024 / 1024).toFixed(2)} GB`
+                        : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {history.length > 0 && (
               <div className="split-summary">
                 <strong>Split lineage</strong>
-                {history.map((entry) => (
-                  <div className="split-point" key={entry.id}>
-                    job {entry.id} · {entry.status.replace('_', ' ')} ·{' '}
-                    {entry.selected_point === null || entry.selected_point === undefined
+                <p className="muted tiny">
+                  {history.length} job{history.length === 1 ? '' : 's'} for this episode,
+                  oldest first
+                </p>
+                {history.map((entry) => {
+                  const isMerge = entry.kind === 'merge'
+                  const kindLabel = isMerge
+                    ? 'Merge back'
+                    : entry.parent_job_id
+                      ? 'Re-split'
+                      : 'Split'
+                  const parentJob = entry.parent_job_id
+                    ? history.find((item) => item.id === entry.parent_job_id)
+                    : null
+                  const splitPoint =
+                    entry.selected_point === null || entry.selected_point === undefined
                       ? 'no split point'
-                      : formatTime(entry.selected_point)}{' '}
-                    ·{' '}
-                    {entry.parent_job_id
-                      ? `re-split of job ${entry.parent_job_id}`
-                      : 'initial split'}
-                    {entry.id === job?.id ? ' · viewing' : ''}
-                  </div>
-                ))}
+                      : isMerge
+                        ? `rejoined at ${formatTime(entry.selected_point)}`
+                        : `split at ${formatTime(entry.selected_point)}`
+                  const parentPoint =
+                    parentJob &&
+                    parentJob.selected_point !== null &&
+                    parentJob.selected_point !== undefined
+                      ? ` (was ${formatTime(parentJob.selected_point)})`
+                      : ''
+                  const relation = isMerge
+                    ? `rejoined the parts of job ${entry.parent_job_id}`
+                    : entry.parent_job_id
+                      ? `rebuilt from job ${entry.parent_job_id}${parentPoint} · no re-encode`
+                      : 'first split'
+                  return (
+                    <div
+                      className={`lineage-row${entry.id === job?.id ? ' is-viewing' : ''}`}
+                      key={entry.id}
+                    >
+                      <span
+                        className={`lineage-kind${isMerge ? ' is-merge' : entry.parent_job_id ? ' is-resplit' : ''}`}
+                      >
+                        {kindLabel}
+                      </span>
+                      <span className="lineage-main">
+                        Job {entry.id} · {splitPoint}
+                        <span className="muted tiny"> · {relation}</span>
+                      </span>
+                      <span className="lineage-status">
+                        {entry.status.replace('_', ' ')}
+                        {entry.id === job?.id ? ' · viewing' : ''}
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
             )}
 
@@ -648,25 +1002,37 @@ export default function EpisodeReview() {
                 <Icon name="candidate" size={13} /> Re-split
               </button>
             </div>
+            <div className="manual-row">
+              <label htmlFor="merge-action">Merge back</label>
+              <button
+                id="merge-action"
+                className="ghost"
+                type="button"
+                onClick={() => void handleMerge()}
+                disabled={busy || mergeDisabled}
+                title={mergeTitle}
+              >
+                <Icon name="sync" size={13} /> Merge to original
+              </button>
+            </div>
             {resplitNotice && (
               <div className="review-notice" role="status">
                 <Icon name="check" size={14} /> {resplitNotice}
               </div>
             )}
+            {mergeNotice && (
+              <div className="review-notice" role="status">
+                <Icon name="check" size={14} /> {mergeNotice}
+              </div>
+            )}
+            {job?.publish_status && (
+              <p className="muted tiny">{job.publish_status}</p>
+            )}
             {childJob && (
               <p className="muted tiny">
-                Re-split child job {childJob.id} · {childJob.status.replace('_', ' ')}
+                Child job {childJob.id} · {childJob.status.replace('_', ' ')}
               </p>
             )}
-
-            <div className="form-actions">
-              <button className="danger" type="button" onClick={handleReject} disabled={busy || !canReview}>
-                Reject
-              </button>
-              <button className="primary" type="button" onClick={handleApprove} disabled={busy || !canReview}>
-                Approve Split
-              </button>
-            </div>
           </div>
         </section>
       </div>

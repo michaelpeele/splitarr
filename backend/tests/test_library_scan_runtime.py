@@ -22,6 +22,16 @@ def client():
         yield test_client
 
 
+@pytest.fixture()
+def probe_enabled(client):
+    """Runtime probing is opt-in; these tests cover the probe itself."""
+    assert client.put(
+        "/api/v1/settings/probe_on_scan", json={"value": True}
+    ).status_code == 200
+    yield
+    client.put("/api/v1/settings/probe_on_scan", json={"value": False})
+
+
 def _unique(prefix):
     return f"{prefix}-{uuid.uuid4().hex[:8]}"
 
@@ -36,8 +46,8 @@ def _wait_scan(client, scan_id, timeout=10.0):
     raise TimeoutError(f"Library scan {scan_id} did not finish")
 
 
-def test_library_scan_probes_only_runtime_files_and_recomputes_flag(
-    client, tmp_path, monkeypatch
+def test_library_scan_probes_every_file_and_recomputes_flag(
+    client, tmp_path, monkeypatch, probe_enabled
 ):
     from database import SessionLocal
     from models import EpisodeFile, Library, Setting
@@ -89,12 +99,11 @@ def test_library_scan_probes_only_runtime_files_and_recomputes_flag(
         return None, None
 
     probe_calls = []
-    probe_durations = [2400.0, 2700.0]
+    probe_durations = {str(runtime_path): 2400.0, str(plain_path): 7200.0}
 
     def fake_probe(file_path):
         probe_calls.append(file_path)
-        index = min(len(probe_calls) - 1, len(probe_durations) - 1)
-        return {"format": {"duration": probe_durations[index]}, "streams": []}
+        return {"format": {"duration": probe_durations[file_path]}, "streams": []}
 
     monkeypatch.setattr(library_scan, "_lookup_tmdb", fake_lookup)
     monkeypatch.setattr(library_scan, "probe_file_info", fake_probe)
@@ -123,22 +132,25 @@ def test_library_scan_probes_only_runtime_files_and_recomputes_flag(
             assert runtime_file.duration_seconds == 2400.0
             assert runtime_file.last_probed_at is not None
             assert runtime_file.potential_double is True
-            assert plain_file.duration_seconds is None
-            assert plain_file.last_probed_at is None
+            # Every mapped file is probed now, including episodes with no
+            # TMDB runtime: the measured length is what the show page shows.
+            assert plain_file.duration_seconds == 7200.0
+            assert plain_file.last_probed_at is not None
             assert not plain_file.potential_double
         finally:
             db.close()
 
-        assert probe_calls == [str(runtime_path)]
+        assert sorted(probe_calls) == sorted([str(runtime_path), str(plain_path)])
 
         second = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
         assert _wait_scan(client, second["id"])["status"] == "completed"
-        assert probe_calls == [str(runtime_path)], "unchanged file was re-probed"
+        assert len(probe_calls) == 2, "unchanged file was re-probed"
 
         # A size/mtime change must invalidate the cached probe and duration.
         old_mtime = runtime_path.stat().st_mtime
         runtime_path.write_bytes(b"x" * 128)
         os.utime(runtime_path, (old_mtime + 10, old_mtime + 10))
+        probe_durations[str(runtime_path)] = 2700.0
         changed = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
         assert _wait_scan(client, changed["id"])["status"] == "completed"
 
@@ -153,7 +165,8 @@ def test_library_scan_probes_only_runtime_files_and_recomputes_flag(
             assert runtime_file.potential_double is True
         finally:
             db.close()
-        assert probe_calls == [str(runtime_path), str(runtime_path)]
+        assert probe_calls.count(str(runtime_path)) == 2
+        assert probe_calls.count(str(plain_path)) == 1
 
         updated = client.put(
             "/api/v1/settings/runtime_min_delta_minutes", json={"value": 60.0}
@@ -172,7 +185,7 @@ def test_library_scan_probes_only_runtime_files_and_recomputes_flag(
                 .one()
             )
             assert runtime_file.potential_double is False
-            assert len(probe_calls) == 2, "threshold change should not require a probe"
+            assert len(probe_calls) == 3, "threshold change should not require a probe"
         finally:
             db.close()
     finally:
@@ -233,7 +246,9 @@ def _flag_for_path(db, path):
     )
 
 
-def test_failed_probe_clears_stale_double_flag(client, tmp_path, monkeypatch):
+def test_failed_probe_clears_stale_double_flag(
+    client, tmp_path, monkeypatch, probe_enabled
+):
     from database import SessionLocal
     from models import EpisodeFile
     from services import library_scan
@@ -301,7 +316,9 @@ def test_failed_probe_clears_stale_double_flag(client, tmp_path, monkeypatch):
         _delete_library(client, library["id"])
 
 
-def test_stop_during_probe_breaks_promptly(client, tmp_path, monkeypatch):
+def test_stop_during_probe_breaks_promptly(
+    client, tmp_path, monkeypatch, probe_enabled
+):
     from database import SessionLocal
     from models import ScanTask
     from services import library_scan
@@ -372,7 +389,9 @@ def test_stop_during_probe_breaks_promptly(client, tmp_path, monkeypatch):
         _delete_library(client, library["id"])
 
 
-def test_override_precedence_recomputes_flag_on_rescan(client, tmp_path, monkeypatch):
+def test_override_precedence_recomputes_flag_on_rescan(
+    client, tmp_path, monkeypatch, probe_enabled
+):
     from database import SessionLocal
     from models import Season, Series
     from services import library_scan
@@ -447,5 +466,209 @@ def test_override_precedence_recomputes_flag_on_rescan(client, tmp_path, monkeyp
             json={"runtime_multiplier": None},
         ).status_code == 200
         assert rescan() is False
+    finally:
+        _delete_library(client, library["id"])
+
+
+def test_probing_is_opt_in_and_probe_endpoint_always_runs(client, tmp_path, monkeypatch):
+    """A metadata scan skips probing unless probe_on_scan is set; /probe bypasses it."""
+    from services import library_scan
+
+    root = tmp_path / "opt-in-media"
+    root.mkdir()
+    (root / f"{_unique('OptIn')}.S01E01.mkv").write_bytes(b"x" * 64)
+
+    library = client.post(
+        "/api/v1/libraries", json={"name": _unique("OptInLib")}
+    ).json()
+    client.post(
+        f"/api/v1/libraries/{library['id']}/roots", json={"path": str(root)}
+    )
+
+    calls = []
+    monkeypatch.setattr(
+        library_scan, "_probe_runtime_files", lambda *args, **kwargs: calls.append(args)
+    )
+
+    try:
+        plain = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+        assert _wait_scan(client, plain["id"])["status"] == "completed"
+        assert calls == [], "metadata scan must not probe when the setting is off"
+
+        client.put("/api/v1/settings/probe_on_scan", json={"value": True})
+        enabled = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+        assert _wait_scan(client, enabled["id"])["status"] == "completed"
+        assert len(calls) == 1
+
+        client.put("/api/v1/settings/probe_on_scan", json={"value": False})
+        probe = client.post(f"/api/v1/libraries/{library['id']}/probe").json()
+        assert _wait_scan(client, probe["id"])["status"] == "completed"
+        assert len(calls) == 2, "the explicit probe endpoint works with the setting off"
+        assert probe["probe_only"] is True
+    finally:
+        _delete_library(client, library["id"])
+
+
+def test_consistent_runtime_sample_flags_episodes_without_tmdb_runtime(
+    client, tmp_path, monkeypatch, probe_enabled
+):
+    """A tight season sample becomes the baseline for missing runtimes."""
+    from database import SessionLocal
+    from models import EpisodeFile, Series
+    from services import library_scan
+
+    show_name = _unique("SampleBaseline")
+    tmdb_id = 8_000_000 + int(uuid.uuid4().int % 1_000_000)
+    root = tmp_path / "sample-baseline-media"
+    root.mkdir()
+    durations = {1: 1380.0, 2: 2760.0, 3: 1380.0, 4: 1380.0, 5: 2760.0}
+    for number in durations:
+        (root / f"{show_name}.S01E0{number}.mkv").write_bytes(b"x" * 64)
+
+    # TMDB knows only the first three lengths; episodes 4 and 5 must inherit
+    # the 23-minute median instead of being skipped by the probe.
+    details = _details(show_name, tmdb_id, [1, 2, 3], runtime=23)
+    monkeypatch.setattr(
+        library_scan,
+        "_lookup_tmdb",
+        lambda title, year: (tmdb_id, details) if show_name in title else (None, None),
+    )
+
+    def fake_probe(path):
+        number = int(os.path.basename(path).split("E0")[1].split(".")[0])
+        return {"format": {"duration": durations[number]}, "streams": []}
+
+    monkeypatch.setattr(library_scan, "probe_file_info", fake_probe)
+
+    library = client.post("/api/v1/libraries", json={"name": _unique("SampleLib")}).json()
+    client.post(f"/api/v1/libraries/{library['id']}/roots", json={"path": str(root)})
+    try:
+        task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+        assert _wait_scan(client, task["id"])["status"] == "completed"
+
+        db = SessionLocal()
+        try:
+            flags = {}
+            for number in durations:
+                row = (
+                    db.query(EpisodeFile)
+                    .filter(
+                        EpisodeFile.file_path
+                        == str(root / f"{show_name}.S01E0{number}.mkv")
+                    )
+                    .one()
+                )
+                assert row.duration_seconds == durations[number]
+                flags[number] = row.potential_double
+            show_id = db.query(Series).filter(Series.title == show_name).one().id
+        finally:
+            db.close()
+
+        assert flags == {1: False, 2: True, 3: False, 4: False, 5: True}
+
+        detail = client.get(f"/api/v1/shows/{show_id}").json()
+        assert detail["seasons"][0]["runtime_baseline_minutes"] == 23.0
+        assert detail["seasons"][0]["runtime_baseline_source"] == "tmdb"
+    finally:
+        _delete_library(client, library["id"])
+
+
+def test_measured_file_lengths_beat_sparse_wrong_tmdb_runtimes(
+    client, tmp_path, monkeypatch, probe_enabled
+):
+    """A season of matching two-episode files is flagged from its own sample."""
+    from database import SessionLocal
+    from models import EpisodeFile, Series
+    from services import library_scan
+
+    show_name = _unique("MeasuredBaseline")
+    tmdb_id = 8_000_000 + int(uuid.uuid4().int % 1_000_000)
+    root = tmp_path / "measured-baseline-media"
+    root.mkdir()
+    files = [
+        f"{show_name}.S01E01-E02.mkv",
+        f"{show_name}.S01E03-E04.mkv",
+        f"{show_name}.S01E05-E06.mkv",
+        f"{show_name}.S01E07-E08.mkv",
+    ]
+    for name in files:
+        (root / name).write_bytes(b"x" * 64)
+
+    # TMDB has runtimes for only three episodes and they are wrong (28 min);
+    # the files themselves agree on 23.7 min for two episodes.
+    details = _details(show_name, tmdb_id, [1, 2, 3], runtime=28)
+    monkeypatch.setattr(
+        library_scan,
+        "_lookup_tmdb",
+        lambda title, year: (tmdb_id, details) if show_name in title else (None, None),
+    )
+    monkeypatch.setattr(
+        library_scan,
+        "probe_file_info",
+        lambda path: {"format": {"duration": 1420.0}, "streams": []},
+    )
+
+    library = client.post("/api/v1/libraries", json={"name": _unique("MeasuredLib")}).json()
+    client.post(f"/api/v1/libraries/{library['id']}/roots", json={"path": str(root)})
+    try:
+        task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+        assert _wait_scan(client, task["id"])["status"] == "completed"
+
+        db = SessionLocal()
+        try:
+            flags = [
+                _flag_for_path(db, root / name).potential_double for name in files
+            ]
+            show_id = db.query(Series).filter(Series.title == show_name).one().id
+        finally:
+            db.close()
+
+        assert flags == [True, True, True, True]
+        season = client.get(f"/api/v1/shows/{show_id}").json()["seasons"][0]
+        assert season["runtime_baseline_minutes"] == pytest.approx(1420.0 / 120.0)
+        assert season["runtime_baseline_source"] == "measured"
+    finally:
+        _delete_library(client, library["id"])
+
+
+def test_two_episode_filename_flags_without_any_runtime(
+    client, tmp_path, monkeypatch, probe_enabled
+):
+    """A SxxEyy-Ezz filename is enough on its own to need review."""
+    from database import SessionLocal
+    from models import EpisodeFile
+    from services import library_scan
+
+    # No TMDB key in these tests, so there is no runtime to compare against.
+    show_name = _unique("NameFlag")
+    root = tmp_path / "name-flag-media"
+    root.mkdir()
+    dual = root / f"{show_name}.S02E01-E02.mkv"
+    single = root / f"{show_name}.S02E03.mkv"
+    dual.write_bytes(b"x" * 64)
+    single.write_bytes(b"x" * 64)
+    monkeypatch.setattr(
+        library_scan,
+        "probe_file_info",
+        lambda path: {"format": {"duration": 1420.0}, "streams": []},
+    )
+
+    library = client.post("/api/v1/libraries", json={"name": _unique("NameFlagLib")}).json()
+    client.post(f"/api/v1/libraries/{library['id']}/roots", json={"path": str(root)})
+    try:
+        task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+        assert _wait_scan(client, task["id"])["status"] == "completed"
+
+        db = SessionLocal()
+        try:
+            dual_row = db.query(EpisodeFile).filter(EpisodeFile.file_path == str(dual)).one()
+            single_row = (
+                db.query(EpisodeFile).filter(EpisodeFile.file_path == str(single)).one()
+            )
+            assert dual_row.duration_seconds == 1420.0
+            assert dual_row.potential_double is True
+            assert single_row.potential_double is False
+        finally:
+            db.close()
     finally:
         _delete_library(client, library["id"])

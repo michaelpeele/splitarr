@@ -3,12 +3,26 @@ import logging
 from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from sqlalchemy import or_, update
+from sqlalchemy import exists, or_, update
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models import Episode, EpisodeFileSource, SplitJob
-from schemas import EpisodeOverrideRequest, EpisodeReviewOut, SplitJobOut
+from models import (
+    Episode,
+    EpisodeFile,
+    EpisodeFileSource,
+    MediaFile,
+    Season,
+    Series,
+    SplitJob,
+)
+from schemas import (
+    EpisodeContextOut,
+    EpisodeOverrideRequest,
+    EpisodeReviewOut,
+    FlaggedEpisodeOut,
+    SplitJobOut,
+)
 from services import profiles
 from services.split_review import prepare_job_approval, schedule_job_split
 
@@ -93,6 +107,65 @@ def _review_out(episode: Episode) -> EpisodeReviewOut:
         override_point=episode.override_point,
         reviewed_at=episode.reviewed_at,
         potential_double=any(bool(file.potential_double) for file in episode.files),
+    )
+
+
+@router.get("/flagged", response_model=list[FlaggedEpisodeOut])
+def flagged_episodes(db: Session = Depends(get_db)):
+    """Unreviewed episodes whose file is still flagged as a possible double."""
+    rows = (
+        db.query(Episode, EpisodeFile, Season, Series)
+        .join(EpisodeFile, EpisodeFile.episode_id == Episode.id)
+        .join(Season, Episode.season_id == Season.id)
+        .join(Series, Season.series_id == Series.id)
+        .filter(EpisodeFile.potential_double.is_(True))
+        .filter(Episode.reviewed_at.is_(None))
+        .filter(Episode.approved_as_is.is_(False))
+        # A file with split outputs is already handled, even when a queue
+        # approval never wrote episode review state.
+        .filter(~exists().where(MediaFile.episode_file_id == EpisodeFile.id))
+        .order_by(
+            Series.title,
+            Season.season_number,
+            Episode.episode_number,
+            EpisodeFile.file_path,
+        )
+        .all()
+    )
+    seen: set[int] = set()
+    flagged: list[FlaggedEpisodeOut] = []
+    for episode, episode_file, season, series in rows:
+        if episode.id in seen:
+            continue
+        seen.add(episode.id)
+        flagged.append(
+            FlaggedEpisodeOut(
+                id=episode.id,
+                show_id=series.id,
+                show_title=series.title or "Unknown show",
+                season_number=season.season_number,
+                episode_number=episode.episode_number,
+                title=episode.title,
+                file_path=episode_file.file_path,
+                duration_seconds=episode_file.duration_seconds,
+            )
+        )
+    return flagged
+
+
+@router.get("/{episode_id}/context", response_model=EpisodeContextOut)
+def episode_context(episode_id: int, db: Session = Depends(get_db)):
+    """Resolve an episode to its show so the review page needs one lookup."""
+    episode = _get_episode(db, episode_id)
+    season = db.get(Season, episode.season_id)
+    if season is None:
+        raise HTTPException(status_code=404, detail="Season not found")
+    return EpisodeContextOut(
+        id=episode.id,
+        show_id=season.series_id,
+        season_id=season.id,
+        season_number=season.season_number,
+        episode_number=episode.episode_number,
     )
 
 

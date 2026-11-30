@@ -209,6 +209,81 @@ def test_override_requires_awaiting_review_job(
     assert state["reviewed_at"] is None
 
 
+def test_flagged_episodes_lists_unreviewed_double_and_clears_after_review(
+    client, episode_fixture
+):
+    response = client.get("/api/v1/episodes/flagged")
+    assert response.status_code == 200, response.text
+    rows = [row for row in response.json() if row["id"] == episode_fixture["episode_id"]]
+    assert len(rows) == 1
+    assert rows[0]["show_id"] == episode_fixture["show_id"]
+    assert rows[0]["season_number"] == 1
+    assert rows[0]["episode_number"] == 1
+    assert rows[0]["file_path"] == episode_fixture["file_path"]
+    assert rows[0]["duration_seconds"] == 2400.0
+
+    approved = client.post(f"/api/v1/episodes/{episode_fixture['episode_id']}/approve-as-is")
+    assert approved.status_code == 200, approved.text
+    rows = client.get("/api/v1/episodes/flagged").json()
+    assert all(row["id"] != episode_fixture["episode_id"] for row in rows)
+
+
+def test_split_outputs_show_on_season_and_clear_flagged(client, episode_fixture):
+    from database import SessionLocal
+    from models import MediaFile
+
+    job_id = _add_job(episode_fixture, status="completed")
+    db = SessionLocal()
+    try:
+        db.add_all(
+            [
+                MediaFile(
+                    split_job_id=job_id,
+                    episode_file_id=episode_fixture["file_id"],
+                    final_path="/output/ReviewShow.S01E01.mkv",
+                    file_size=1024,
+                    duration_seconds=1200.0,
+                ),
+                MediaFile(
+                    split_job_id=job_id,
+                    episode_file_id=episode_fixture["file_id"],
+                    final_path="/output/ReviewShow.S01E02.mkv",
+                    file_size=900,
+                    duration_seconds=1180.0,
+                ),
+            ]
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    try:
+        detail = client.get(f"/api/v1/shows/{episode_fixture['show_id']}").json()
+        season = next(
+            item for item in detail["seasons"] if item["season_number"] == 1
+        )
+        episode = next(
+            item for item in season["episodes"] if item["id"] == episode_fixture["episode_id"]
+        )
+        # E01's row must not list the E02 part too.
+        assert [output["final_path"] for output in episode["split_outputs"]] == [
+            "/output/ReviewShow.S01E01.mkv"
+        ]
+        assert episode["split_outputs"][0]["duration_seconds"] == 1200.0
+        # The source file is still a double; only the split makes it handled.
+        assert episode["potential_double"] is True
+
+        flagged = client.get("/api/v1/episodes/flagged").json()
+        assert all(row["id"] != episode_fixture["episode_id"] for row in flagged)
+    finally:
+        db = SessionLocal()
+        try:
+            db.query(MediaFile).filter(MediaFile.split_job_id == job_id).delete()
+            db.commit()
+        finally:
+            db.close()
+
+
 def test_clear_review_resets_state_without_restoring_double_flag(
     client, episode_fixture
 ):
@@ -239,6 +314,79 @@ def test_clear_review_resets_state_without_restoring_double_flag(
     assert state["override_point"] is None
     assert state["reviewed_at"] is None
     assert state["potential_double"] is True
+
+
+def test_job_source_path_follows_moved_episode_file(client, episode_fixture):
+    from pathlib import Path
+
+    from database import SessionLocal
+    from models import SplitJob
+    from routers.queue import _resolve_source_path
+
+    current = Path(episode_fixture["file_path"])
+    current.parent.mkdir(parents=True, exist_ok=True)
+    current.write_bytes(b"x")
+
+    job_id = _add_job(episode_fixture, status="completed")
+    db = SessionLocal()
+    try:
+        job = db.get(SplitJob, job_id)
+        job.source_path = "/media/moved/Show.S01E01E02.mkv"
+        db.commit()
+
+        assert _resolve_source_path(db, job) == str(current)
+        assert db.get(SplitJob, job_id).source_path == str(current)
+    finally:
+        db.close()
+
+
+def test_job_outputs_lists_split_files(client, episode_fixture):
+    from database import SessionLocal
+    from models import MediaFile
+
+    job_id = _add_job(episode_fixture, status="completed")
+    db = SessionLocal()
+    try:
+        for part, path in enumerate(
+            ["/output/Show.S01E01.mkv", "/output/Show.S01E02.mkv"], start=1
+        ):
+            db.add(
+                MediaFile(
+                    split_job_id=job_id,
+                    episode_file_id=episode_fixture["file_id"],
+                    final_path=path,
+                    file_size=1024 * part,
+                    duration_seconds=1200.0 + part,
+                )
+            )
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.get(f"/api/v1/queue/{job_id}/outputs")
+    assert response.status_code == 200, response.text
+    assert [row["final_path"] for row in response.json()] == [
+        "/output/Show.S01E01.mkv",
+        "/output/Show.S01E02.mkv",
+    ]
+    assert client.get("/api/v1/queue/99999999/outputs").status_code == 404
+
+
+def test_episode_context_resolves_show_without_walking_shows(client, episode_fixture):
+    episode_id = episode_fixture["episode_id"]
+
+    response = client.get(f"/api/v1/episodes/{episode_id}/context")
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "id": episode_id,
+        "show_id": episode_fixture["show_id"],
+        "season_id": episode_fixture["season_id"],
+        "season_number": 1,
+        "episode_number": 1,
+    }
+
+    missing = client.get("/api/v1/episodes/99999999/context")
+    assert missing.status_code == 404
 
 
 def test_show_detail_exposes_episode_review_fields(client, episode_fixture):

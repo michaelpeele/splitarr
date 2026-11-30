@@ -6,6 +6,7 @@ mount itself is never scanned wholesale.
 """
 import os
 import re
+import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Optional
@@ -25,9 +26,10 @@ from models import (
 )
 from services import runtime_threshold, tmdb
 from services.detector import probe_file_info
-from services.renamer import parse_filename
-from services.runtime_heuristic import evaluate_runtime
+from services.renamer import covered_episode_count, parse_filename
+from services.runtime_heuristic import evaluate_runtime, positive_number
 from services.scanner import is_video_file
+from services.settings_store import get_setting
 from services.tmdb_cache import store_tv_details
 
 # A pending/running library scan older than this is treated as orphaned only
@@ -39,6 +41,18 @@ STALE_SCAN_SECONDS = 15 * 60
 _live_workers: set[str] = set()
 
 _YEAR_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d)")
+
+# NAS housekeeping folders that never hold library media. Pruned during the
+# walk so recycle bins and thumbnail caches are not scanned as content.
+_SKIP_DIR_NAMES = frozenset(
+    {
+        "#recycle", "@eadir", "#snapshot", "$recycle.bin", "@recycle",
+        ".trash", ".trash-1000",
+        # Splitarr's own archive of pre-split originals: those files are kept
+        # for a week, not catalogued as library media.
+        ".splitarr-archive",
+    }
+)
 
 
 def _file_matches_stat(episode_file: EpisodeFile, stat: os.stat_result) -> bool:
@@ -88,6 +102,19 @@ def reclaim_stale_library_scans(
     if reclaimed:
         db.commit()
     return reclaimed
+
+
+def active_library_scan(db: Session) -> Optional[ScanTask]:
+    """Return the pending/running library scan, or None when idle."""
+    return (
+        db.query(ScanTask)
+        .filter(
+            ScanTask.scope == "library",
+            ScanTask.status.in_(["pending", "running"]),
+        )
+        .order_by(ScanTask.id.desc())
+        .first()
+    )
 
 
 def _root_ids(db: Session, library_id: int) -> list[int]:
@@ -267,13 +294,33 @@ def cleanup_library_metadata(db: Session, library_id: int) -> None:
     db.flush()
 
 
-def _collect_files(db: Session, library: Library) -> list[tuple]:
-    """Return (root, absolute path, relative path, stable key) per video file."""
+def _collect_files(
+    db: Session, library: Library, task: Optional[ScanTask] = None
+) -> list[tuple]:
+    """Return (root, absolute path, relative path, stable key) per video file.
+
+    A network walk over tens of thousands of files can take minutes. When a
+    task is supplied, the count and current folder are published while walking
+    so the UI shows movement instead of a motionless 0/0.
+    """
     found = []
+    last_publish = time.monotonic()
     for root in library.roots:
         if not root.path or not os.path.isdir(root.path):
             continue
-        for dirpath, _, filenames in os.walk(root.path):
+        for dirpath, dirnames, filenames in os.walk(root.path):
+            dirnames[:] = [
+                name for name in dirnames if name.casefold() not in _SKIP_DIR_NAMES
+            ]
+            if task is not None and time.monotonic() - last_publish >= 2.0:
+                task.total_files = len(found)
+                task.current_file = f"finding files · {dirpath}"
+                task.heartbeat_at = datetime.utcnow()
+                db.commit()
+                db.refresh(task)
+                last_publish = time.monotonic()
+                if task.status == "cancelled":
+                    return found
             for filename in filenames:
                 full_path = os.path.join(dirpath, filename)
                 if not is_video_file(full_path):
@@ -304,6 +351,14 @@ def _result_year(result: dict) -> Optional[int]:
     return None
 
 
+def _result_popularity(result: dict) -> Optional[float]:
+    value = result.get("popularity")
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _pick_result(results: Optional[list], title: str, year: Optional[int]) -> Optional[int]:
     """Pick one TMDB id; never guess when a dated search stays ambiguous."""
     wanted = normalize_title(title)
@@ -318,14 +373,26 @@ def _pick_result(results: Optional[list], title: str, year: Optional[int]) -> Op
         if year is not None and _result_year(result) != year:
             continue
         name = normalize_title(result.get("name") or result.get("title") or "")
-        candidates.append((tmdb_id, name))
+        candidates.append((tmdb_id, name, _result_popularity(result)))
 
     if not candidates:
         return None
     # A year filter can leave one unrelated show. Identity still requires a
     # normalized title match; never take a guess.
     exact = [item for item in candidates if item[1] == wanted]
-    return exact[0][0] if len(exact) == 1 else None
+    if len(exact) == 1:
+        return exact[0][0]
+    if len(exact) > 1:
+        # Same title, different shows (Curious George exists twice: 1980 and
+        # 2006). With no year, TMDB popularity is the only separating signal;
+        # use it only when it gives a single clear winner and the title still
+        # matches exactly, so unrelated results can never win here.
+        ranked = sorted(exact, key=lambda item: item[2] or 0.0, reverse=True)
+        leader = ranked[0][2]
+        runner_up = ranked[1][2] or 0.0
+        if leader is not None and leader > runner_up:
+            return ranked[0][0]
+    return None
 
 
 def _lookup_tmdb(title: str, year: Optional[int]) -> tuple[Optional[int], Optional[dict]]:
@@ -461,17 +528,58 @@ def _process_file(
     return None
 
 
+def _is_unchanged_mapped(db: Session, file_path: str, stable_key: str) -> bool:
+    """True when a file is already mapped and untouched since its last read.
+
+    Without this every scan re-reads the whole library, so a scan interrupted
+    mid-way started over from the first file. The stored size/mtime act as a
+    cheap fingerprint: unchanged files are skipped, changed or new ones are
+    read. Shows still missing TMDB metadata are re-read so lookups can be
+    retried once the cause (a missing key, a failed search) is fixed.
+    """
+    mapping = db.get(EpisodeFileSource, stable_key)
+    if mapping is None:
+        return False
+    episode_file = db.get(EpisodeFile, mapping.episode_file_id)
+    if (
+        episode_file is None
+        or episode_file.episode_id is None
+        or episode_file.file_path != file_path
+        or mapping.file_path != file_path
+    ):
+        return False
+    try:
+        stat = os.stat(file_path)
+    except OSError:
+        return False
+    if not _file_matches_stat(episode_file, stat):
+        return False
+    episode = episode_file.episode
+    series = episode.season.series if episode and episode.season else None
+    if series is None:
+        return False
+    return series.tmdb_id is not None or not tmdb.has_key()
+
+
 def _probe_runtime_files(
-    db: Session, scan_files: list[tuple], task: ScanTask
+    db: Session, scan_files: list[tuple], task: ScanTask, *, progress: bool = False
 ) -> None:
-    """Probe only scanned files with TMDB runtime and persist the double flag.
+    """Probe every scanned file and persist duration plus the double flag.
 
     Runs after pending TMDB details are applied, so runtime assigned during
     this scan is visible. A cached probe is reused when the file is unchanged;
     the flag is still recomputed so threshold edits take effect on next scan.
 
-    `current_file` and `heartbeat_at` track probe progress. `processed_files`
-    stays the metadata-file count, so stop semantics keep their old meaning.
+    Every mapped file is probed, not only files whose episode already has a
+    TMDB runtime: the measured length is what the show page displays. Flags are
+    applied after the whole season is measured, because one consistent sample
+    of file lengths is what tells us every file in a children's season has the
+    same shape.
+
+    `current_file` and `heartbeat_at` track probe progress. During a normal
+    metadata scan `processed_files` stays the metadata-file count, so stop
+    semantics keep their old meaning; a probe-only task passes
+    `progress=True` so its bar reflects the probes instead.
     """
     file_paths = [item[1] for item in scan_files]
     if not file_paths:
@@ -481,21 +589,25 @@ def _probe_runtime_files(
     files = (
         db.query(EpisodeFile)
         .join(Episode, EpisodeFile.episode_id == Episode.id)
-        .filter(
-            EpisodeFile.file_path.in_(file_paths),
-            Episode.runtime_minutes.isnot(None),
-            Episode.runtime_minutes > 0,
-        )
+        .filter(EpisodeFile.file_path.in_(file_paths))
         .all()
     )
+    probed: list[tuple[EpisodeFile, Episode]] = []
 
-    for episode_file in files:
+    if progress:
+        task.total_files = len(files)
+        task.processed_files = 0
+        db.commit()
+
+    for index, episode_file in enumerate(files, 1):
         db.refresh(task)
         if task.status == "cancelled":
             break
         task.current_file = stable_keys.get(
             episode_file.file_path, episode_file.file_path
         )
+        if progress:
+            task.processed_files = index
         task.heartbeat_at = datetime.utcnow()
         # Commit before ffprobe so /stop can set cancelled and be seen below.
         db.commit()
@@ -503,9 +615,6 @@ def _probe_runtime_files(
         episode = episode_file.episode
         if episode is None or episode.season is None:
             continue
-        threshold = runtime_threshold.resolve_threshold_for_scope(
-            db, season=episode.season, global_values=global_values
-        )
 
         try:
             stat = os.stat(episode_file.file_path)
@@ -536,9 +645,54 @@ def _probe_runtime_files(
             episode_file.duration_seconds = duration
             episode_file.last_probed_at = datetime.utcnow()
 
+        probed.append((episode_file, episode))
+
+    db.commit()
+    _apply_runtime_flags(db, probed, global_values)
+
+
+def _apply_runtime_flags(
+    db: Session,
+    probed: list[tuple[EpisodeFile, Episode]],
+    global_values,
+) -> None:
+    """Decide the double flag from the filename and the measured lengths.
+
+    A filename that names two episodes (``S01E01-E02``) is proof on its own,
+    so it is flagged without waiting for a runtime.
+
+    Otherwise the baseline prefers the season's own file lengths over TMDB:
+    children's shows ship one episode length, so a good sample settles every
+    file even when TMDB has runtimes for only a few episodes (or wrong ones).
+    A TMDB runtime is kept unless it disagrees with that baseline by 2x.
+    """
+    seasons: dict[int, Season] = {}
+    for _episode_file, episode in probed:
+        seasons[episode.season_id] = episode.season
+
+    resolved = {}
+    for season_id, season in seasons.items():
+        baseline, _source = runtime_threshold.runtime_baseline_for_season(season)
+        threshold = runtime_threshold.resolve_threshold_for_scope(
+            db, season=season, global_values=global_values
+        )
+        resolved[season_id] = (baseline, threshold)
+
+    for episode_file, episode in probed:
+        if covered_episode_count(os.path.basename(episode_file.file_path)) > 1:
+            episode_file.potential_double = True
+            continue
+
+        baseline, threshold = resolved[episode.season_id]
+        expected = positive_number(episode.runtime_minutes)
+        if baseline is not None and (
+            expected is None or expected >= baseline * 2 or expected <= baseline / 2
+        ):
+            expected = baseline
+
         result = evaluate_runtime(
-            duration,
-            episode.runtime_minutes,
+            episode_file.duration_seconds,
+            expected,
             threshold.multiplier,
             threshold.min_delta_minutes,
         )
@@ -552,7 +706,9 @@ def _run_library_scan_impl(db: Session, task: ScanTask, worker_token: str) -> No
     library_id = task.library_id or task.scope_id
     lookup_cache: dict = {}
     pending_details: dict[int, dict] = {}
+    applied_details: set[int] = set()
     failures = 0
+    skipped = 0
     try:
         db.refresh(task)
         if task.status == "cancelled":
@@ -567,7 +723,7 @@ def _run_library_scan_impl(db: Session, task: ScanTask, worker_token: str) -> No
         if library is None:
             raise RuntimeError(f"Library {library_id} no longer exists")
 
-        files = _collect_files(db, library)
+        files = _collect_files(db, library, task)
         target_scope = task.target_scope or "library"
         if target_scope != "library":
             target = _target_object(db, target_scope, task.target_id)
@@ -583,38 +739,63 @@ def _run_library_scan_impl(db: Session, task: ScanTask, worker_token: str) -> No
             )
             files = [item for item in files if item[3] in allowed]
         task.total_files = len(files)
+        task.skipped_files = 0
         db.commit()
 
-        for index, (root, file_path, relative_path, stable_key) in enumerate(files, 1):
-            db.refresh(task)
-            if task.status == "cancelled":
-                break
+        if task.probe_only:
+            _probe_runtime_files(db, files, task, progress=True)
+        else:
+            for index, (root, file_path, relative_path, stable_key) in enumerate(files, 1):
+                db.refresh(task)
+                if task.status == "cancelled":
+                    break
 
-            task.current_file = stable_key
-            task.processed_files = index
-            task.heartbeat_at = datetime.utcnow()
+                task.current_file = stable_key
+                task.processed_files = index
+                task.heartbeat_at = datetime.utcnow()
+                task.skipped_files = skipped
+                db.commit()
+
+                # Already mapped and unchanged: nothing to read. This is what
+                # lets a restarted scan skip the part it already finished.
+                if _is_unchanged_mapped(db, file_path, stable_key):
+                    continue
+
+                # A file without a title/SxxEyy marker cannot be mapped to an
+                # episode. Count it instead of dropping it silently.
+                if parse_filename(os.path.basename(file_path)) is None:
+                    skipped += 1
+                    continue
+
+                try:
+                    details = _process_file(db, file_path, stable_key, lookup_cache)
+                    if details:
+                        tmdb_id, tmdb_details = details
+                        pending_details[tmdb_id] = tmdb_details
+                        # Apply on the first file of a show so posters and
+                        # overviews appear while the walk is still running
+                        # instead of only after every file has been read.
+                        if tmdb_id not in applied_details:
+                            applied_details.add(tmdb_id)
+                            store_tv_details(db, tmdb_id, tmdb_details)
+                    db.commit()
+                except Exception as exc:
+                    failures += 1
+                    db.rollback()
+                    task = db.get(ScanTask, task_id)
+                    if task:
+                        task.error_message = f"{stable_key}: {exc}"
+                        db.commit()
+
+            for tmdb_id, details in pending_details.items():
+                store_tv_details(db, tmdb_id, details)
             db.commit()
 
-            try:
-                details = _process_file(db, file_path, stable_key, lookup_cache)
-                if details:
-                    pending_details[details[0]] = details[1]
-                db.commit()
-            except Exception as exc:
-                failures += 1
-                db.rollback()
-                task = db.get(ScanTask, task_id)
-                if task:
-                    task.error_message = f"{stable_key}: {exc}"
-                    db.commit()
-
-        for tmdb_id, details in pending_details.items():
-            store_tv_details(db, tmdb_id, details)
-        db.commit()
-
-        db.refresh(task)
-        if task.status != "cancelled":
-            _probe_runtime_files(db, files, task)
+            # Probing is opt-in: it ffprobes every mapped file, which costs
+            # ~1s per file on network storage.
+            db.refresh(task)
+            if task.status != "cancelled" and get_setting(db, "probe_on_scan", False):
+                _probe_runtime_files(db, files, task)
 
     except Exception as exc:
         db.rollback()
@@ -630,6 +811,7 @@ def _run_library_scan_impl(db: Session, task: ScanTask, worker_token: str) -> No
     db.refresh(task)
     if task.status != "cancelled":
         task.status = "partial" if failures else "completed"
+    task.skipped_files = skipped
     task.current_file = None
     task.worker_id = None
     db.commit()

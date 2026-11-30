@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import threading
 from datetime import datetime
@@ -7,6 +8,7 @@ from typing import List
 
 from sqlalchemy.orm import Session
 
+from database import SessionLocal
 from models import EpisodeFile, ScanTask, SplitJob, WatchedFolder
 from services.detector import detect_split_points, probe_file_info
 from services.profiles import resolve_auto_split_for_job
@@ -15,6 +17,50 @@ from services.settings_store import get_setting
 from services.splitter import run_split
 
 VIDEO_EXTENSIONS = {'.mkv', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm', '.ts', '.m2ts'}
+
+logger = logging.getLogger("splitarr.scanner")
+
+
+def _resume_job_analysis(job_id: int) -> None:
+    """Re-run one analysis in a fresh session after a process restart."""
+    db = SessionLocal()
+    try:
+        job = db.get(SplitJob, job_id)
+        if job is not None and job.status in ("pending", "analyzing"):
+            run_analysis(job, db)
+    except Exception:
+        logger.exception("Could not resume analysis for job %s", job_id)
+    finally:
+        db.close()
+
+
+def resume_interrupted_analyses() -> int:
+    """Restart analyses whose worker died with the previous process.
+
+    Analysis runs in an in-process background task, so a restart leaves the
+    job row in pending/analyzing forever. Pick those up once at startup;
+    split jobs already in ``processing`` are not retried here.
+    """
+    db = SessionLocal()
+    try:
+        job_ids = [
+            job_id
+            for (job_id,) in db.query(SplitJob.id)
+            .filter(SplitJob.status.in_(["pending", "analyzing"]))
+            .order_by(SplitJob.id)
+            .all()
+        ]
+    finally:
+        db.close()
+
+    for job_id in job_ids:
+        threading.Thread(
+            target=_resume_job_analysis,
+            args=(job_id,),
+            name=f"resume-analysis-{job_id}",
+            daemon=True,
+        ).start()
+    return len(job_ids)
 
 
 def is_video_file(path: str) -> bool:

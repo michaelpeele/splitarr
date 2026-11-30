@@ -23,3 +23,14 @@ def get_setting(db: Session, key: str, default: Any = None) -> Any:
     if isinstance(value, dict) and "value" in value:
         return value["value"]
     return value
+
+
+def set_setting(db: Session, key: str, value: Any) -> None:
+    """Write a setting in the same {"value": ...} shape the PUT route uses."""
+    row = db.get(Setting, key)
+    serialized = json.dumps({"value": value})
+    if row is None:
+        db.add(Setting(key=key, value=serialized))
+    else:
+        row.value = serialized
+    db.commit()

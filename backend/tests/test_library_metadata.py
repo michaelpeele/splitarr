@@ -151,6 +151,47 @@ def test_scan_creates_metadata_only_from_included_existing_roots(client, tmp_pat
     assert re.match(r"^\d+:", file_row["source_key"])
 
 
+def test_rescan_skips_unchanged_files_and_reads_changed_ones(
+    client, tmp_path, monkeypatch
+):
+    """A restarted scan should not re-read the files it already finished."""
+    show_name = _unique("ResumeMeta")
+    media_root = tmp_path / "resume-media"
+    media_root.mkdir()
+    first = media_root / f"{show_name}.S01E01.mkv"
+    second = media_root / f"{show_name}.S01E02.mkv"
+    first.write_bytes(b"x" * 64)
+    second.write_bytes(b"x" * 64)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], media_root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    from services import library_scan
+
+    read_paths = []
+    real_process = library_scan._process_file
+
+    def counting_process(db, file_path, stable_key, lookup_cache):
+        read_paths.append(file_path)
+        return real_process(db, file_path, stable_key, lookup_cache)
+
+    monkeypatch.setattr(library_scan, "_process_file", counting_process)
+
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    progress = _wait_scan(client, task["id"])
+    assert progress["status"] == "completed", progress
+    assert progress["total_files"] == 2
+    assert read_paths == [], "unchanged files were read again"
+
+    # Only the file that changed is re-read; its neighbour stays skipped.
+    second.write_bytes(b"y" * 128)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+    assert read_paths == [str(second)], read_paths
+
+
 def test_two_phase_hide_sync_and_approval(client, tmp_path):
     show_name = _unique("StateMeta")
     media_root = tmp_path / "state-media"
@@ -227,6 +268,53 @@ def test_ambiguous_tmdb_search_does_not_pick_a_wrong_show():
 
     exact = [{"id": 3, "name": "Wanted Show", "first_air_date": "2020-01-01"}]
     assert _pick_result(exact, "Wanted Show", 2020) == 3
+
+
+def test_duplicate_titles_use_popularity_as_the_only_tiebreak():
+    from services.library_scan import _pick_result
+
+    # Two shows really do share a title (Curious George: 1980 and 2006).
+    duplicates = [
+        {
+            "id": 117658,
+            "name": "Curious George",
+            "first_air_date": "1980-01-01",
+            "popularity": 2.4,
+        },
+        {
+            "id": 656,
+            "name": "Curious George",
+            "first_air_date": "2006-09-04",
+            "popularity": 41.7,
+        },
+    ]
+    assert _pick_result(duplicates, "Curious George", None) == 656
+    # A year in the filename still wins over popularity.
+    assert _pick_result(duplicates, "Curious George", 1980) == 117658
+    # Indistinguishable popularity still refuses to guess.
+    assert (
+        _pick_result(
+            [
+                {"id": 1, "name": "Twin Show", "popularity": 5.0},
+                {"id": 2, "name": "Twin Show", "popularity": 5.0},
+            ],
+            "Twin Show",
+            None,
+        )
+        is None
+    )
+    # A more popular unrelated result must never beat the exact title.
+    assert (
+        _pick_result(
+            [
+                {"id": 1, "name": "Wanted Show", "popularity": 1.0},
+                {"id": 2, "name": "Popular Other", "popularity": 99.0},
+            ],
+            "Wanted Show",
+            None,
+        )
+        == 1
+    )
 
 
 def test_raw_cache_marks_invalid_json_and_applies_parsed_fields():
@@ -466,6 +554,83 @@ def test_worker_stop_keeps_completed_items(client, tmp_path, monkeypatch):
     assert len(shows) == 1
     detail = client.get(f"/api/v1/shows/{shows[0]['id']}").json()
     assert [e["episode_number"] for e in detail["seasons"][0]["episodes"]] == [1]
+
+
+def test_scan_applies_show_metadata_before_the_walk_ends(client, tmp_path, monkeypatch):
+    from database import SessionLocal
+    from models import ScanTask
+    from services import library_scan
+
+    show_name = _unique("ProgressiveMeta")
+    root = tmp_path / "progressive-media"
+    root.mkdir()
+    for episode in (1, 2):
+        (root / f"{show_name}.S01E0{episode}.mkv").write_bytes(b"x" * 32)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], root)
+
+    tmdb_id = 7_000_000 + int(uuid.uuid4().int % 1_000_000)
+    details = {
+        "id": tmdb_id,
+        "name": show_name,
+        "overview": "Progressive overview",
+        "poster_path": "/progressive.jpg",
+        "seasons": [{"season_number": 1, "id": 11}],
+        "episodes": [
+            {
+                "season_number": 1,
+                "episode_number": 1,
+                "id": 12,
+                "name": "One",
+                "runtime": 22,
+            },
+            {
+                "season_number": 1,
+                "episode_number": 2,
+                "id": 13,
+                "name": "Two",
+                "runtime": 23,
+            },
+        ],
+    }
+    monkeypatch.setattr(
+        library_scan, "_lookup_tmdb", lambda title, year: (tmdb_id, details)
+    )
+
+    progress_at_apply = []
+    original_store = library_scan.store_tv_details
+
+    def record_progress(db, show_tmdb_id, raw, **kwargs):
+        task = (
+            db.query(ScanTask)
+            .filter(ScanTask.scope == "library", ScanTask.status == "running")
+            .first()
+        )
+        if task is not None:
+            progress_at_apply.append((task.processed_files, task.total_files))
+        return original_store(db, show_tmdb_id, raw, **kwargs)
+
+    monkeypatch.setattr(library_scan, "store_tv_details", record_progress)
+
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    # The first write happens on the first file, not after the whole walk.
+    assert progress_at_apply
+    processed, total = progress_at_apply[0]
+    assert total == 2
+    assert processed == 1
+
+    show = client.get(f"/api/v1/shows?library_id={library['id']}").json()[0]
+    assert show["overview"] == "Progressive overview"
+    assert show["poster_path"] == "/progressive.jpg"
+
+    db = SessionLocal()
+    try:
+        assert db.get(ScanTask, task["id"]).status == "completed"
+    finally:
+        db.close()
 
 
 def test_partial_scan_marks_partial_and_keeps_good_items(client, tmp_path):
@@ -719,6 +884,42 @@ def test_library_delete_cleans_metadata_and_blocks_orphan_hide(client, tmp_path)
 
     assert client.delete(f"/api/v1/libraries/{library['id']}").status_code == 200
     assert client.get(f"/api/v1/shows/{show['id']}").status_code == 404
+
+
+def test_show_detail_lists_one_file_under_every_covered_episode(client, tmp_path):
+    """A SxxEyy-Ezz file is shown for both episodes it holds."""
+    from database import SessionLocal
+    from models import Series
+
+    show_name = _unique("CoverageShow")
+    root = tmp_path / "coverage-media"
+    root.mkdir()
+    (root / f"{show_name}.S01E01-E02.mkv").write_bytes(b"x" * 64)
+    (root / f"{show_name}.S01E03.mkv").write_bytes(b"x" * 64)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], root)
+    try:
+        task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+        assert _wait_scan(client, task["id"])["status"] == "completed"
+
+        db = SessionLocal()
+        try:
+            show_id = db.query(Series).filter(Series.title == show_name).one().id
+        finally:
+            db.close()
+
+        detail = client.get(f"/api/v1/shows/{show_id}").json()
+        episodes = {
+            episode["episode_number"]: episode
+            for episode in detail["seasons"][0]["episodes"]
+        }
+        assert sorted(episodes) == [1, 2, 3]
+        assert [file["covered_episodes"] for file in episodes[1]["files"]] == [[1, 2]]
+        assert [file["covered_episodes"] for file in episodes[2]["files"]] == [[1, 2]]
+        assert [file["covered_episodes"] for file in episodes[3]["files"]] == [[3]]
+    finally:
+        client.delete(f"/api/v1/libraries/{library['id']}")
 
 
 def test_ensure_schema_backfills_old_database(tmp_path, monkeypatch):

@@ -1,19 +1,23 @@
+import os
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models import Season, Series
+from models import Episode, EpisodeFile, MediaFile, Season, Series
 from schemas import (
     CANDIDATE_STATES,
     LibraryEpisodeFileOut,
     LibraryEpisodeOut,
     LibrarySeasonOut,
+    LibrarySplitOutputOut,
     ShowActionResponse,
     ShowDetailOut,
     ShowOut,
     ShowStateUpdate,
 )
 from services import library_scan, runtime_threshold
+from services.renamer import parse_filename
 
 router = APIRouter()
 
@@ -44,21 +48,76 @@ def _threshold_fields(db, *, series: Series, season: Season | None = None, globa
     return resolved.api_fields()
 
 
+def _covered_episodes(file) -> list[int]:
+    """Episode numbers a file covers, read from its filename.
+
+    A scan links a file to its first covered episode only; the rest of the
+    range (``S01E01-E02``) lives nowhere but the name, so the detail page
+    parses it here instead of requiring a rescan.
+    """
+    parsed = parse_filename(os.path.basename(file.file_path or ""))
+    return parsed[2] if parsed else []
+
+
 def _file_out(file) -> LibraryEpisodeFileOut:
     return LibraryEpisodeFileOut(
         id=file.id,
         file_path=file.file_path,
         source_key=file.source_key,
         source_keys=[source.source_key for source in file.sources],
+        covered_episodes=_covered_episodes(file),
         file_size=file.file_size,
         duration_seconds=file.duration_seconds,
         last_probed_at=file.last_probed_at,
         potential_double=bool(file.potential_double),
+        # A split moves the source away, so its path going missing is the most
+        # reliable sign the file is no longer whole even if outputs are stale.
+        exists=os.path.exists(file.file_path or ""),
     )
 
 
-def _episode_out(episode) -> LibraryEpisodeOut:
-    files = [_file_out(file) for file in episode.files]
+def _split_covers_episode(media: MediaFile, episode_number) -> bool:
+    """Only put a split part on the episode it actually holds.
+
+    Output names come from the renamer (``Show.S01E05.mkv``), so the episode
+    number in the filename is authoritative. Unparseable names stay visible on
+    every episode sharing the source file rather than disappearing.
+    """
+    if episode_number is None:
+        return True
+    parsed = parse_filename(os.path.basename(media.final_path or ""))
+    if not parsed or not parsed[2]:
+        return True
+    return int(episode_number) in parsed[2]
+
+
+def _episode_out(episode, extra_files=(), split_by_file=None) -> LibraryEpisodeOut:
+    files = list(episode.files)
+    known = {file.id for file in files}
+    # A multi-episode file is linked to its first episode; show it under every
+    # episode it covers so both rows point at the same source.
+    for file in extra_files:
+        if file.id not in known:
+            files.append(file)
+            known.add(file.id)
+    file_rows = [_file_out(file) for file in files]
+    split_outputs: list[LibrarySplitOutputOut] = []
+    seen_outputs: set[int] = set()
+    for file in files:
+        for media in (split_by_file or {}).get(file.id, []):
+            if media.id in seen_outputs or not _split_covers_episode(
+                media, episode.episode_number
+            ):
+                continue
+            seen_outputs.add(media.id)
+            split_outputs.append(
+                LibrarySplitOutputOut(
+                    id=media.id,
+                    final_path=media.final_path,
+                    file_size=media.file_size,
+                    duration_seconds=media.duration_seconds,
+                )
+            )
     return LibraryEpisodeOut(
         id=episode.id,
         season_id=episode.season_id,
@@ -68,8 +127,9 @@ def _episode_out(episode) -> LibraryEpisodeOut:
         overview=episode.overview,
         runtime_minutes=episode.runtime_minutes,
         air_date=episode.air_date,
-        files=files,
-        potential_double=any(file.potential_double for file in files),
+        files=file_rows,
+        potential_double=any(row.potential_double for row in file_rows),
+        split_outputs=split_outputs,
         approved_as_is=bool(episode.approved_as_is),
         override_point=episode.override_point,
         reviewed_at=episode.reviewed_at,
@@ -88,7 +148,39 @@ def _season_out(db, season: Season, *, series: Series, global_values=None) -> Li
             db, series=series, season=season, global_values=global_values
         )
     )
-    payload["episodes"] = [_episode_out(episode) for episode in season.episodes]
+    season_files = (
+        db.query(EpisodeFile)
+        .join(Episode, EpisodeFile.episode_id == Episode.id)
+        .filter(Episode.season_id == season.id)
+        .order_by(EpisodeFile.file_path)
+        .all()
+    )
+    coverage: dict[int, list[EpisodeFile]] = {}
+    for season_file in season_files:
+        for number in _covered_episodes(season_file):
+            coverage.setdefault(number, []).append(season_file)
+    split_by_file: dict[int, list[MediaFile]] = {}
+    file_ids = [season_file.id for season_file in season_files]
+    if file_ids:
+        split_rows = (
+            db.query(MediaFile)
+            .filter(MediaFile.episode_file_id.in_(file_ids))
+            .order_by(MediaFile.id)
+            .all()
+        )
+        for media in split_rows:
+            split_by_file.setdefault(media.episode_file_id, []).append(media)
+    baseline, baseline_source = runtime_threshold.runtime_baseline_for_season(season)
+    payload["runtime_baseline_minutes"] = baseline
+    payload["runtime_baseline_source"] = baseline_source
+    payload["episodes"] = [
+        _episode_out(
+            episode,
+            coverage.get(episode.episode_number, []),
+            split_by_file=split_by_file,
+        )
+        for episode in season.episodes
+    ]
     return LibrarySeasonOut(**payload)
 
 

@@ -22,6 +22,7 @@ class WatchedFolderOut(WatchedFolderCreate):
 
 class SplitJobOut(BaseModel):
     id: int
+    episode_file_id: Optional[int] = None
     source_path: Optional[str] = None
     original_filename: Optional[str] = None
     status: str
@@ -30,8 +31,19 @@ class SplitJobOut(BaseModel):
     split_points_json: str = "[]"
     selected_point: Optional[float] = None
     parent_job_id: Optional[int] = None
+    kind: str = "split"
+    publish_status: Optional[str] = None
+    archived_path: Optional[str] = None
     error_message: Optional[str] = None
     created_at: Optional[datetime] = None
+    model_config = {"from_attributes": True}
+
+
+class MediaFileOut(BaseModel):
+    id: int
+    final_path: str
+    file_size: Optional[int] = None
+    duration_seconds: Optional[float] = None
     model_config = {"from_attributes": True}
 
 
@@ -41,6 +53,19 @@ class ApproveRequest(BaseModel):
 
 class ManualSplitRequest(BaseModel):
     selected_time: float
+
+
+class QueueReviewRequest(BaseModel):
+    """Which episodes get a split review job queued for their files."""
+
+    scope: Literal["episode", "season", "show"]
+    id: int
+
+
+class QueueReviewOut(BaseModel):
+    queued: int
+    skipped: int
+    job_ids: list[int] = []
 
 
 class ResplitRequest(BaseModel):
@@ -54,6 +79,62 @@ class ResplitOut(BaseModel):
     job_id: int
     parent_job_id: int
     selected_point: float
+
+
+class MergeOut(BaseModel):
+    status: str
+    job_id: int
+    parent_job_id: int
+
+
+# --- Plex ---
+
+class PlexStatusOut(BaseModel):
+    linked: bool
+    account_name: Optional[str] = None
+    server_name: Optional[str] = None
+    server_url: Optional[str] = None
+    machine_id: Optional[str] = None
+    media_root: Optional[str] = None
+    refresh_on_split: bool = True
+    last_status: Optional[str] = None
+    last_at: Optional[str] = None
+
+
+class PlexOAuthStartOut(BaseModel):
+    pin_id: int
+    auth_url: str
+
+
+class PlexOAuthPollOut(BaseModel):
+    status: str
+    account_name: Optional[str] = None
+    server_name: Optional[str] = None
+    server_url: Optional[str] = None
+
+
+class PlexSettingsUpdate(BaseModel):
+    server_url: Optional[str] = None
+    media_root: Optional[str] = None
+    refresh_on_split: Optional[bool] = None
+
+
+# --- Archive ---
+
+class ArchivedFileOut(BaseModel):
+    id: int
+    original_path: str
+    archive_path: str
+    split_job_id: Optional[int] = None
+    file_size: Optional[int] = None
+    archived_at: Optional[datetime] = None
+    exists: bool = True
+    model_config = {"from_attributes": True}
+
+
+class ArchivePurgeOut(BaseModel):
+    deleted: int
+    remaining: int
 
 
 # --- Show Profiles ---
@@ -133,6 +214,31 @@ class EpisodeReviewOut(EpisodeReviewFields):
     model_config = {"from_attributes": True}
 
 
+class EpisodeContextOut(BaseModel):
+    """Enough to open the review page without walking every show."""
+
+    id: int
+    show_id: int
+    season_id: int
+    season_number: Optional[int] = None
+    episode_number: Optional[int] = None
+    model_config = {"from_attributes": True}
+
+
+class FlaggedEpisodeOut(BaseModel):
+    """One unreviewed episode whose file looks like it holds two episodes."""
+
+    id: int
+    show_id: int
+    show_title: str
+    season_number: Optional[int] = None
+    episode_number: Optional[int] = None
+    title: Optional[str] = None
+    file_path: Optional[str] = None
+    duration_seconds: Optional[float] = None
+    model_config = {"from_attributes": True}
+
+
 # --- Scan Tasks ---
 
 class ScanTaskOut(BaseModel):
@@ -182,6 +288,8 @@ class LibraryScanOut(BaseModel):
     status: str
     total_files: int = 0
     processed_files: int = 0
+    skipped_files: int = 0
+    probe_only: bool = False
     current_file: Optional[str] = None
     error_message: Optional[str] = None
     model_config = {"from_attributes": True}
@@ -246,10 +354,20 @@ class LibraryEpisodeFileOut(BaseModel):
     file_path: str
     source_key: Optional[str] = None
     source_keys: list[str] = []
+    covered_episodes: list[int] = []
     file_size: Optional[int] = None
     duration_seconds: Optional[float] = None
     last_probed_at: Optional[datetime] = None
     potential_double: bool = False
+    exists: bool = False
+    model_config = {"from_attributes": True}
+
+
+class LibrarySplitOutputOut(BaseModel):
+    id: int
+    final_path: str
+    file_size: Optional[int] = None
+    duration_seconds: Optional[float] = None
     model_config = {"from_attributes": True}
 
 
@@ -263,6 +381,7 @@ class LibraryEpisodeOut(EpisodeReviewFields):
     runtime_minutes: Optional[int] = None
     air_date: Optional[str] = None
     files: list[LibraryEpisodeFileOut] = []
+    split_outputs: list[LibrarySplitOutputOut] = []
     potential_double: bool = False
     model_config = {"from_attributes": True}
 
@@ -272,6 +391,11 @@ class LibrarySeasonOut(RuntimeThresholdMixin):
     series_id: int
     season_number: Optional[int] = None
     tmdb_id: Optional[int] = None
+    # Median episode length inferred from a consistent sample; used for
+    # episodes without their own TMDB runtime. "measured" comes from the
+    # files themselves, "tmdb" from cached episode runtimes.
+    runtime_baseline_minutes: Optional[float] = None
+    runtime_baseline_source: Optional[Literal["measured", "tmdb"]] = None
     episodes: list[LibraryEpisodeOut] = []
     model_config = {"from_attributes": True}
 

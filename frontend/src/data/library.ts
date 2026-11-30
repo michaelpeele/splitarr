@@ -21,6 +21,17 @@ export interface EpisodeFile {
   sourceKey: string | null
   sourceKeys: string[]
   fileSize: number | null
+  durationSeconds: number | null
+  coveredEpisodes: number[]
+  potentialDouble: boolean
+  exists: boolean
+}
+
+export interface SplitOutputFile {
+  id: number
+  finalPath: string
+  fileSize: number | null
+  durationSeconds: number | null
 }
 
 export interface Episode {
@@ -38,6 +49,7 @@ export interface Episode {
   overridePoint: number | null
   reviewedAt: string | null
   files: EpisodeFile[]
+  splitOutputs: SplitOutputFile[]
 }
 
 export interface Show {
@@ -48,16 +60,23 @@ export interface Show {
   seasonNumbers: number[]
   seasonIds: Record<number, number>
   genre: string
+  voteAverage: number
   overview: string
   latest: string
   posterLabel: string
   posterPath: string | null
+  backdropPath: string | null
   candidate: CandidateState
   hidden: boolean
   pendingHide: boolean
   approved: boolean
   syncedAt: string | null
   episodes: Episode[]
+  /** Sampled episode length per season, for episodes without a TMDB runtime. */
+  seasonBaselines: Record<
+    number,
+    { minutes: number | null; source: 'measured' | 'tmdb' | null }
+  >
 }
 
 export interface Library {
@@ -79,6 +98,7 @@ export interface LibraryScan {
   status: string
   totalFiles: number
   processedFiles: number
+  skippedFiles: number
   currentFile: string | null
   errorMessage: string | null
   active: boolean
@@ -98,6 +118,97 @@ export function pad(value: number): string {
 
 export function episodeCode(season: number, number: number): string {
   return `S${pad(season)}E${pad(number)}`
+}
+
+/** One review unit: a single file and the episodes it still holds. */
+export interface EpisodeGroup {
+  id: string
+  season: number
+  code: string
+  episodes: Episode[]
+  files: EpisodeFile[]
+}
+
+export function formatEpisodeRange(episodes: Episode[]): string {
+  if (episodes.length === 0) return ''
+  if (episodes.length === 1) return episodes[0].code
+  const season = episodes[0].season
+  const numbers = episodes.map((episode) => episode.number)
+  const contiguous = numbers.every(
+    (number, index) => index === 0 || number === numbers[index - 1] + 1,
+  )
+  return contiguous
+    ? `S${pad(season)}E${pad(numbers[0])}-${pad(numbers[numbers.length - 1])}`
+    : `S${pad(season)}E${numbers.map((number) => pad(number)).join(',')}`
+}
+
+function dedupeEpisodeFiles(files: EpisodeFile[]): EpisodeFile[] {
+  const seen = new Set<number>()
+  return files.filter((file) => {
+    if (seen.has(file.id)) return false
+    seen.add(file.id)
+    return true
+  })
+}
+
+/**
+ * Group a season's episodes by the source file that still holds them.
+ * A dual-episode file becomes one group (S01E01-02); once it has been split
+ * the episodes go back to one row each so the parts are visible.
+ */
+export function groupSeasonEpisodes(episodes: Episode[]): EpisodeGroup[] {
+  const ordered = [...episodes].sort((a, b) => a.number - b.number)
+  const byNumber = new Map(ordered.map((episode) => [episode.number, episode]))
+  const assigned = new Set<string>()
+  const groups: EpisodeGroup[] = []
+
+  ordered.forEach((episode) => {
+    if (assigned.has(episode.id)) return
+    let members = [episode]
+    const shared = episode.files.find((file) => file.coveredEpisodes.length > 1)
+    if (shared) {
+      const covered = shared.coveredEpisodes
+        .map((number) => byNumber.get(number))
+        .filter((item): item is Episode => item !== undefined && !assigned.has(item.id))
+        .filter((item) => item.files.some((file) => file.id === shared.id))
+        .sort((a, b) => a.number - b.number)
+      // Split episodes still carry the source file; keep them separate so the
+      // season page shows one row per episode with the new parts.
+      if (
+        shared.exists &&
+        covered.length > 1 &&
+        covered.every((item) => item.splitOutputs.length === 0)
+      ) {
+        members = covered
+      }
+    }
+    members.forEach((member) => assigned.add(member.id))
+    groups.push({
+      id: members.length > 1 && shared ? `file-${shared.id}` : `episode-${episode.id}`,
+      season: episode.season,
+      code: formatEpisodeRange(members),
+      episodes: members,
+      files: dedupeEpisodeFiles(members.flatMap((member) => member.files)),
+    })
+  })
+
+  return groups
+}
+
+export function findEpisodeGroup(show: Show, episode: Episode): EpisodeGroup {
+  const seasonEpisodes = show.episodes.filter((item) => item.season === episode.season)
+  const match = groupSeasonEpisodes(seasonEpisodes).find((group) =>
+    group.episodes.some((item) => item.id === episode.id),
+  )
+  return (
+    match ?? {
+      id: `episode-${episode.id}`,
+      season: episode.season,
+      code: episode.code,
+      episodes: [episode],
+      files: episode.files,
+    }
+  )
 }
 
 export function isActiveScanStatus(status: string): boolean {
@@ -179,6 +290,7 @@ export function adaptScan(raw: BackendLibraryScan): LibraryScan {
     status: raw.status,
     totalFiles: total,
     processedFiles: processed,
+    skippedFiles: Math.max(0, raw.skipped_files ?? 0),
     currentFile: raw.current_file ?? null,
     errorMessage: raw.error_message ?? null,
     active: isActiveScanStatus(raw.status),
@@ -198,6 +310,10 @@ function adaptEpisodeRaw(raw: BackendEpisode, season: number): Episode {
     sourceKey: file.source_key ?? null,
     sourceKeys: file.source_keys ?? [],
     fileSize: file.file_size ?? null,
+    durationSeconds: file.duration_seconds ?? null,
+    coveredEpisodes: file.covered_episodes ?? [],
+    potentialDouble: Boolean(file.potential_double),
+    exists: file.exists ?? true,
   }))
   const potentialDouble =
     Boolean(raw.potential_double) ||
@@ -205,7 +321,13 @@ function adaptEpisodeRaw(raw: BackendEpisode, season: number): Episode {
   const approvedAsIs = Boolean(raw.approved_as_is)
   const overridePoint = raw.override_point ?? null
   const reviewedAt = raw.reviewed_at ?? null
-  const status = reviewedAt || approvedAsIs || overridePoint !== null
+  const splitOutputs = (raw.split_outputs ?? []).map((output) => ({
+    id: output.id,
+    finalPath: output.final_path,
+    fileSize: output.file_size ?? null,
+    durationSeconds: output.duration_seconds ?? null,
+  }))
+  const status = reviewedAt || approvedAsIs || overridePoint !== null || splitOutputs.length > 0
     ? 'reviewed'
     : potentialDouble
       ? 'potential_double'
@@ -226,6 +348,7 @@ function adaptEpisodeRaw(raw: BackendEpisode, season: number): Episode {
     overridePoint,
     reviewedAt,
     files,
+    splitOutputs,
   }
 }
 
@@ -244,6 +367,16 @@ export function adaptShow(raw: BackendShow): Show {
     ),
   )
   const latest = latestFromSeasons(seasons)
+  const seasonBaselines: Show['seasonBaselines'] = {}
+  seasons.forEach((season) => {
+    const number = seasonNumber(season)
+    if (number > 0) {
+      seasonBaselines[number] = {
+        minutes: season.runtime_baseline_minutes ?? null,
+        source: season.runtime_baseline_source ?? null,
+      }
+    }
+  })
 
   return {
     id: String(raw.id),
@@ -253,16 +386,19 @@ export function adaptShow(raw: BackendShow): Show {
     seasonNumbers,
     seasonIds,
     genre: 'TV series',
+    voteAverage: raw.vote_average ?? 0,
     overview: raw.overview ?? '',
     latest,
     posterLabel: initials(title),
     posterPath: raw.poster_path ?? null,
+    backdropPath: raw.backdrop_path ?? null,
     candidate: raw.candidate_state,
     hidden: Boolean(raw.hidden),
     pendingHide: Boolean(raw.pending_hide),
     approved: Boolean(raw.approved),
     syncedAt: raw.synced_at ?? null,
     episodes,
+    seasonBaselines,
   }
 }
 

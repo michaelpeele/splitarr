@@ -240,6 +240,10 @@ def test_scoped_scan_stop_keeps_completed_items(client, seeded, monkeypatch):
             stop_db.close()
 
     monkeypatch.setattr(library_scan, "_process_file", cancel_after_first)
+    # The seeded files are already mapped and unchanged, so the rescan skip
+    # would leave _process_file uncalled and the stop would never land. This
+    # test is about stop semantics, so force every file through processing.
+    monkeypatch.setattr(library_scan, "_is_unchanged_mapped", lambda *_: False)
 
     db = SessionLocal()
     try:

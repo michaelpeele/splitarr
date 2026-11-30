@@ -45,6 +45,7 @@ export default function Dashboard() {
           No activity yet. Configure watch folders in Settings and run a scan.
         </p>
       ) : (
+        <div className="table-scroll">
         <table>
           <thead>
             <tr>
@@ -65,6 +66,7 @@ export default function Dashboard() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   )

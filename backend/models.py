@@ -195,6 +195,13 @@ class SplitJob(Base):
     selected_point = Column(Float, nullable=True)
     error_message = Column(Text, nullable=True)
     parent_job_id = Column(Integer, nullable=True)
+    # "split" runs ffmpeg; "merge" rebuilds the pre-split original from a
+    # completed split's parts (used before re-splitting).
+    kind = Column(String, default="split", nullable=False)
+    # Archive destination for the original and the last post-split result
+    # (archive + Plex scan), shown in the UI.
+    archived_path = Column(String, nullable=True)
+    publish_status = Column(Text, nullable=True)
     assigned_worker_id = Column(Integer, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, onupdate=func.now())
@@ -217,6 +224,18 @@ class MediaFile(Base):
     created_at = Column(DateTime, server_default=func.now())
 
     split_job = relationship("SplitJob", back_populates="media_files")
+
+
+class ArchivedFile(Base):
+    """One pre-split original moved aside, kept until the retention window ends."""
+
+    __tablename__ = "archived_files"
+    id = Column(Integer, primary_key=True)
+    original_path = Column(String, nullable=False, index=True)
+    archive_path = Column(String, nullable=False)
+    split_job_id = Column(Integer, nullable=True)
+    file_size = Column(Integer, nullable=True)
+    archived_at = Column(DateTime, server_default=func.now())
 
 
 class ShowProfile(Base):
@@ -273,6 +292,11 @@ class ScanTask(Base):
     status = Column(String, default="pending")  # pending | running | completed | failed | cancelled
     total_files = Column(Integer, default=0)
     processed_files = Column(Integer, default=0)
+    # Files discovered but skipped because the filename has no title/SxxEyy
+    # marker. Surfaced so a silent skip is visible in the UI.
+    skipped_files = Column(Integer, default=0)
+    # Probe-only tasks skip the metadata pass and read file runtimes instead.
+    probe_only = Column(Boolean, default=False, nullable=False)
     current_file = Column(String, nullable=True)
     error_message = Column(Text, nullable=True)
     worker_id = Column(String, nullable=True)  # process-local live worker token

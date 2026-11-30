@@ -28,6 +28,10 @@ import {
 
 const STORAGE_KEY = 'splitarr.selectedLibraryId'
 
+// Progress polls once per second; reload the grid every this many polls so a
+// long scan fills in posters while it runs without hammering the shows endpoint.
+const MID_SCAN_RELOAD_POLLS = 3
+
 interface LibraryValue {
   libraries: Library[]
   selectedLibraryId: number | null
@@ -40,7 +44,7 @@ interface LibraryValue {
   refresh: () => Promise<void>
   selectLibrary: (libraryId: number) => void
   getShow: (showId: string | undefined) => Show | undefined
-  loadShow: (showId: string) => Promise<Show | null>
+  loadShow: (showId: string, force?: boolean) => Promise<Show | null>
   setCandidate: (showId: string, state: CandidateState) => Promise<void>
   hideShow: (showId: string) => Promise<void>
   unhideShow: (showId: string) => Promise<void>
@@ -51,6 +55,11 @@ interface LibraryValue {
   clearEpisodeReview: (episodeId: string) => Promise<EpisodeReviewOut>
   syncLibrary: () => Promise<LibrarySyncResult | null>
   startScan: () => Promise<LibraryScan | null>
+  startProbe: () => Promise<LibraryScan | null>
+  startScopedProbe: (
+    showId: number | string,
+    libraryId: number,
+  ) => Promise<LibraryScan | null>
   startScopedScan: (
     kind: 'show' | 'season' | 'episode',
     targetId: number | string,
@@ -136,13 +145,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setScan(null)
       return
     }
-    const [showRows, rootRows] = await Promise.all([
+    const [showRows, rootRows, activeScan] = await Promise.all([
       api.getShows(libraryId),
       api.getRoots(libraryId),
+      // A scan started before this page loaded must still be visible; without
+      // it the toolbar looks idle and clicking Scan returns a 409.
+      api.getActiveLibraryScan().catch(() => null),
     ])
     setShows(showRows.map(adaptShow))
     setRoots(rootRows.map(adaptRoot))
-    setScan(null)
+    setScan(activeScan ? adaptScan(activeScan) : null)
   }, [])
 
   const reloadShows = useCallback(async (libraryId: number | null) => {
@@ -238,9 +250,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [details, shows],
   )
 
-  const loadShow = useCallback(async (showId: string): Promise<Show | null> => {
+  const loadShow = useCallback(async (showId: string, force = false): Promise<Show | null> => {
     const cached = detailsRef.current[showId]
-    if (cached) return cached
+    // A show detail can go stale after a split, so callers that need the
+    // current season state (split outputs included) ask for a fresh read.
+    if (cached && !force) return cached
     const numericId = Number(showId)
     if (!Number.isInteger(numericId) || numericId <= 0) {
       setError(`Invalid show id: ${showId}`)
@@ -424,6 +438,50 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const startProbe = useCallback(async (): Promise<LibraryScan | null> => {
+    const libraryId = selectedRef.current
+    if (libraryId === null) return null
+    try {
+      const result = await api.probeLibrary(libraryId)
+      const next = adaptScan(result)
+      setScan(next)
+      setError('')
+      return next
+    } catch (err) {
+      setError(errorMessage(err))
+      return null
+    }
+  }, [])
+
+  const startScopedProbe = useCallback(
+    async (
+      showId: number | string,
+      libraryId: number,
+    ): Promise<LibraryScan | null> => {
+      if (!Number.isInteger(libraryId) || libraryId <= 0) {
+        setError('No library selected')
+        return null
+      }
+      const id = Number(showId)
+      if (!Number.isInteger(id) || id <= 0) {
+        setError('Invalid probe target')
+        return null
+      }
+      try {
+        const result = await api.probeShow(id, libraryId)
+        const next = adaptScan(result)
+        setScan(next)
+        setError('')
+        return next
+      } catch (err) {
+        const message = errorMessage(err)
+        setError(message)
+        throw new Error(message)
+      }
+    },
+    [],
+  )
+
   const startScopedScan = useCallback(
     async (
       kind: 'show' | 'season' | 'episode',
@@ -475,13 +533,26 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (activeScanId === null) return
     let cancelled = false
+    let polls = 0
     const timer = window.setInterval(async () => {
       try {
         const raw = await api.getLibraryScan(activeScanId)
         if (cancelled) return
         const next = adaptScan(raw)
         setScan(next)
-        if (next.active) return
+        polls += 1
+        if (next.active) {
+          // Refresh the grid while scanning so shows and their posters appear
+          // as they are found, not only when the whole walk finishes.
+          if (polls % MID_SCAN_RELOAD_POLLS === 0) {
+            try {
+              await reloadShows(selectedRef.current)
+            } catch {
+              // A failed grid refresh must not stop progress polling.
+            }
+          }
+          return
+        }
         try {
           await reloadAfterScan(selectedRef.current)
         } catch (err) {
@@ -502,7 +573,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [activeScanId, reloadAfterScan])
+  }, [activeScanId, reloadAfterScan, reloadShows])
 
   const createLibrary = useCallback(
     async (name: string): Promise<Library | null> => {
@@ -606,6 +677,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       clearEpisodeReview,
       syncLibrary,
       startScan,
+      startProbe,
+      startScopedProbe,
       startScopedScan,
       stopScan,
       createLibrary,
@@ -635,6 +708,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     clearEpisodeReview,
     syncLibrary,
     startScan,
+    startProbe,
+    startScopedProbe,
     startScopedScan,
     stopScan,
     createLibrary,

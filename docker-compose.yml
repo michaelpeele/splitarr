@@ -22,11 +22,16 @@ services:
       - tailscale
     volumes:
       - ./data:/app/data
-      - ${HOST_MEDIA_DIR:-./.test-media}:/media:ro
+      # Writable: finished splits are written beside their source file and
+      # the pre-split original is moved into a hidden archive folder there.
+      - ${HOST_MEDIA_DIR:-./.test-media}:/media:rw
       - ${HOST_OUTPUT_DIR:-./output}:/output:rw
     environment:
       - DATA_DIR=/app/data
       - OUTPUT_DIR=/output
+      - HOST_OUTPUT_DIR=${HOST_OUTPUT_DIR:-./output}
+      # Lets Plex scans address the folder as Plex sees it (host path).
+      - HOST_MEDIA_DIR=${HOST_MEDIA_DIR:-./.test-media}
       - TMDB_KEY=${TMDB_KEY:-}
       - SPLITARR_SEED_FILE=/app/seed/tv-shows.json
     healthcheck:

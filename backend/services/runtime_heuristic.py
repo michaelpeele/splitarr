@@ -5,10 +5,17 @@ settings, show/season overrides, and a probed file duration.
 """
 from dataclasses import dataclass
 from math import isfinite
+from statistics import median
 from typing import Optional
 
 DEFAULT_MULTIPLIER = 1.5
 DEFAULT_MIN_DELTA_MINUTES = 5.0
+
+# A runtime sample is trusted only when it has enough episodes and its values
+# are close enough together. Children's shows usually have one episode length,
+# so agreeing TMDB runtimes can stand in for episodes that have no runtime.
+BASELINE_MIN_SAMPLE = 3
+BASELINE_MAX_SPREAD = 1.2
 
 
 @dataclass(frozen=True)
@@ -104,6 +111,20 @@ def resolve_threshold(
         multiplier_source=sources["multiplier"],
         min_delta_minutes_source=sources["min_delta_minutes"],
     )
+
+
+def sample_baseline(values) -> Optional[float]:
+    """Median runtime when a sample is large enough and consistent, else None."""
+    numbers = [
+        number
+        for number in (positive_number(value) for value in values or ())
+        if number is not None
+    ]
+    if len(numbers) < BASELINE_MIN_SAMPLE:
+        return None
+    if max(numbers) / min(numbers) > BASELINE_MAX_SPREAD:
+        return None
+    return float(median(numbers))
 
 
 def evaluate_runtime(

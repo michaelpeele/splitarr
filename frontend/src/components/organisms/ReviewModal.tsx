@@ -9,9 +9,12 @@ type ReviewModalProps = {
   job: any
   onClose: () => void
   onApproved: () => void
+  // Inline renders the same controls as a panel inside the Review page
+  // instead of a modal over it.
+  inline?: boolean
 }
 
-export default function ReviewModal({ job, onClose, onApproved }: ReviewModalProps) {
+export default function ReviewModal({ job, onClose, onApproved, inline = false }: ReviewModalProps) {
   const frames = useFrames(job.id)
   const {
     splitPoints,
@@ -25,31 +28,26 @@ export default function ReviewModal({ job, onClose, onApproved }: ReviewModalPro
     handleManual,
   } = useReview(job, onApproved)
 
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: theme.color.overlay,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-      }}
-    >
+  const panel = (
       <div
-        style={{
-          background: theme.color.panel,
-          borderRadius: '8px',
-          maxWidth: '800px',
-          width: '90%',
-          padding: '24px',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-        }}
+        style={
+          inline
+            ? {
+                background: theme.color.panel,
+                border: `1px solid ${theme.color.border}`,
+                borderRadius: '8px',
+                padding: '20px',
+              }
+            : {
+                background: theme.color.panel,
+                borderRadius: '8px',
+                maxWidth: '800px',
+                width: '90%',
+                padding: '24px',
+                maxHeight: '90vh',
+                overflowY: 'auto',
+              }
+        }
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h3 style={{ fontSize: '16px' }}>{job.original_filename}</h3>
@@ -95,6 +93,26 @@ export default function ReviewModal({ job, onClose, onApproved }: ReviewModalPro
           </button>
         </div>
       </div>
+  )
+
+  if (inline) return panel
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        background: theme.color.overlay,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 1000,
+      }}
+    >
+      {panel}
     </div>
   )
 }

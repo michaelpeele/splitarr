@@ -126,7 +126,9 @@ def test_approve_runs_split_and_writes_outputs(client, tmp_path):
     assert finished["status"] == "completed", finished
     assert finished["error_message"] is None
 
-    out = Path(OUTPUT_DIR)
+    # Default output mode writes beside the source, so the library folder
+    # Plex watches is the one that changes.
+    out = media.parent
     names = sorted(p.name for p in out.iterdir())
     assert "UniqueShow.S03E05.mkv" in names, names
     assert "UniqueShow.S03E06.mkv" in names, names
@@ -221,7 +223,7 @@ def test_auto_split_skips_review_and_completes(client, tmp_path):
         # The 4s clip's black-frame candidate sits at the midpoint (~2s).
         assert 1.0 <= finished["selected_point"] <= 3.0
 
-        out = Path(OUTPUT_DIR)
+        out = media.parent
         names = sorted(p.name for p in out.iterdir())
         assert "AutoShow.S02E07.mkv" in names, names
         assert "AutoShow.S02E08.mkv" in names, names

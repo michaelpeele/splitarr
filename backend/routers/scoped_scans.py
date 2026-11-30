@@ -20,6 +20,8 @@ def _start_scoped_scan(
     request: ScopedScanRequest,
     background_tasks: BackgroundTasks,
     db: Session,
+    *,
+    probe_only: bool = False,
 ) -> LibraryScanOut:
     target = db.get(_TARGET_MODELS[target_scope], target_id)
     if target is None:
@@ -44,6 +46,7 @@ def _start_scoped_scan(
             library_id=request.library_id,
             target_scope=target_scope,
             target_id=target_id,
+            probe_only=probe_only,
         )
     except ScanStartConflict:
         raise HTTPException(status_code=409, detail="A library scan is already active")
@@ -60,6 +63,18 @@ def scan_show(
     db: Session = Depends(get_db),
 ):
     return _start_scoped_scan("show", show_id, request, background_tasks, db)
+
+
+@router.post("/api/v1/shows/{show_id}/probe", response_model=LibraryScanOut)
+def probe_show(
+    show_id: int,
+    request: ScopedScanRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    return _start_scoped_scan(
+        "show", show_id, request, background_tasks, db, probe_only=True
+    )
 
 
 @router.post("/api/v1/seasons/{season_id}/scan", response_model=LibraryScanOut)

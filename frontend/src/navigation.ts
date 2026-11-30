@@ -9,7 +9,7 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   { to: '/', label: 'Library', icon: 'book', end: true },
-  { to: '/queue', label: 'Review', icon: 'candidate' },
+  { to: '/queue', label: 'Review', icon: 'scissors' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
   { to: '/updates', label: 'Updates', icon: 'updates' },
   { to: '/activity', label: 'Activity', icon: 'activity' },

@@ -5,15 +5,14 @@ import { useLibrary } from '../../context/LibraryContext'
 import { posterUrl, type CandidateState, type Show } from '../../data/library'
 
 function candidateLabel(state: CandidateState) {
-  if (state === 'ready') return 'Candidate ready'
+  if (state === 'ready') return 'Candidate'
   if (state === 'pending') return 'Candidate pending'
   return 'Not a candidate'
 }
 
+// One click marks a show as a candidate (green) and one click clears it.
 function nextCandidate(state: CandidateState): CandidateState {
-  if (state === 'off') return 'pending'
-  if (state === 'pending') return 'ready'
-  return 'off'
+  return state === 'off' ? 'ready' : 'off'
 }
 
 export default function LibraryCard({
@@ -56,6 +55,7 @@ export default function LibraryCard({
       <button type="button" className="poster-art" onClick={openShow} aria-label={`Open ${show.title}`}>
         {poster && !posterFailed && (
           <img
+            key={show.posterPath ?? 'no-poster'}
             className="poster-image"
             src={poster}
             alt=""
@@ -63,8 +63,9 @@ export default function LibraryCard({
             onError={() => setPosterFailed(true)}
           />
         )}
-        <span className="poster-fallback">{show.posterLabel}</span>
-        <span className="poster-kind">TV</span>
+        {(!poster || posterFailed) && (
+          <span className="poster-fallback">{show.posterLabel}</span>
+        )}
         {show.pendingHide && <span className="pending-hide-badge">Hide pending</span>}
       </button>
       <div className="poster-meta">

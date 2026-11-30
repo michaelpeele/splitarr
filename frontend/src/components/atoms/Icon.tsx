@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 
 export type IconName =
+  | 'logo'
   | 'book'
   | 'menu'
   | 'candidate'
+  | 'scissors'
   | 'eye'
   | 'eyeOff'
   | 'search'
@@ -32,6 +34,22 @@ interface IconProps {
 
 export default function Icon({ name, size = 16, color = 'currentColor' }: IconProps) {
   const paths: Record<IconName, ReactNode> = {
+    // Matches public/favicon.svg: a filmstrip cut by scissors.
+    logo: (
+      <>
+        <rect x="0.9" y="4.6" width="5.6" height="10" rx="1.2" />
+        <path d="M2.3 6.4h1.3M2.3 12.8h1.3M4.8 6.4h1.3M4.8 12.8h1.3" />
+        <rect x="13.5" y="4.6" width="5.6" height="10" rx="1.2" />
+        <path d="M13.9 6.4h1.3M13.9 12.8h1.3M16.4 6.4h1.3M16.4 12.8h1.3" />
+        <path d="M9.4 7.9L6.1 3.3" />
+        <path d="M10.6 7.9L13.9 3.3" />
+        <path d="M9.4 9.7L7 13.5" />
+        <path d="M10.6 9.7L13 13.5" />
+        <circle cx="6.6" cy="15.2" r="1.5" />
+        <circle cx="13.4" cy="15.2" r="1.5" />
+        <circle cx="10" cy="8.8" r="0.8" fill="currentColor" stroke="none" />
+      </>
+    ),
     book: (
       <>
         <path d="M2 3c2-.7 4-.5 5.6.7L10 5.2l2.4-1.5C14 2.5 16 2.3 18 3v12c-2-.7-4-.5-5.6.7L10 17l-2.4-1.3C6 15.5 4 15.3 2 16z" />
@@ -49,6 +67,15 @@ export default function Icon({ name, size = 16, color = 'currentColor' }: IconPr
       <>
         <rect x="2" y="2" width="10" height="8" rx="1.5" />
         <rect x="7" y="6" width="11" height="8" rx="1.5" />
+      </>
+    ),
+    // Review queue: the split action itself.
+    scissors: (
+      <>
+        <circle cx="5" cy="5" r="2.5" />
+        <circle cx="5" cy="15" r="2.5" />
+        <path d="M7.2 6.6L17 15" />
+        <path d="M7.2 13.4L17 5" />
       </>
     ),
     eye: (

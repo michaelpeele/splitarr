@@ -29,6 +29,7 @@ export interface BackendLibraryScan {
   status: string
   total_files: number
   processed_files: number
+  skipped_files?: number
   current_file?: string | null
   error_message?: string | null
 }
@@ -60,10 +61,19 @@ export interface BackendEpisodeFile {
   file_path: string
   source_key?: string | null
   source_keys?: string[]
+  covered_episodes?: number[]
   file_size?: number | null
   duration_seconds?: number | null
   last_probed_at?: string | null
   potential_double?: boolean
+  exists?: boolean
+}
+
+export interface BackendSplitOutputFile {
+  id: number
+  final_path: string
+  file_size?: number | null
+  duration_seconds?: number | null
 }
 
 export interface BackendEpisode {
@@ -76,12 +86,83 @@ export interface BackendEpisode {
   runtime_minutes?: number | null
   air_date?: string | null
   files?: BackendEpisodeFile[]
+  split_outputs?: BackendSplitOutputFile[]
   has_files?: boolean
   is_split?: boolean
   potential_double?: boolean
   approved_as_is?: boolean
   override_point?: number | null
   reviewed_at?: string | null
+}
+
+export interface BackendEpisodeContext {
+  id: number
+  show_id: number
+  season_id: number
+  season_number?: number | null
+  episode_number?: number | null
+}
+
+export interface FlaggedEpisode {
+  id: number
+  show_id: number
+  show_title: string
+  season_number?: number | null
+  episode_number?: number | null
+  title?: string | null
+  file_path?: string | null
+  duration_seconds?: number | null
+}
+
+export interface BackendPaths {
+  output_folder: string
+  output_folder_source: 'setting' | 'env' | 'media'
+  output_folder_exists: boolean
+  host_output_folder?: string | null
+  output_mode?: 'source' | 'folder'
+  archive_folder?: string
+  archive_folder_source?: 'setting' | 'source'
+  archive_retention_days?: number
+  archive_original?: boolean
+  host_media_folder?: string | null
+  plex_linked?: boolean
+  plex_account_name?: string | null
+  plex_server_name?: string | null
+  plex_refresh_on_split?: boolean
+}
+
+export interface BackendPlexStatus {
+  linked: boolean
+  account_name?: string | null
+  server_name?: string | null
+  server_url?: string | null
+  machine_id?: string | null
+  media_root?: string | null
+  refresh_on_split: boolean
+  last_status?: string | null
+  last_at?: string | null
+}
+
+export interface BackendPlexOAuthStart {
+  pin_id: number
+  auth_url: string
+}
+
+export interface BackendPlexOAuthPoll {
+  status: 'pending' | 'linked'
+  account_name?: string | null
+  server_name?: string | null
+  server_url?: string | null
+}
+
+export interface BackendArchivedFile {
+  id: number
+  original_path: string
+  archive_path: string
+  split_job_id?: number | null
+  file_size?: number | null
+  archived_at?: string | null
+  exists: boolean
 }
 
 export interface EpisodeReviewOut {
@@ -97,6 +178,8 @@ export interface BackendSeason extends RuntimeThresholdFields {
   series_id: number
   season_number?: number | null
   tmdb_id?: number | null
+  runtime_baseline_minutes?: number | null
+  runtime_baseline_source?: 'measured' | 'tmdb' | null
   episodes?: BackendEpisode[]
 }
 
@@ -114,6 +197,7 @@ export interface BackendShowAction {
 
 export interface BackendJob {
   id: number
+  episode_file_id?: number | null
   source_path?: string | null
   original_filename?: string | null
   status: string
@@ -122,8 +206,45 @@ export interface BackendJob {
   split_points_json: string
   selected_point?: number | null
   parent_job_id?: number | null
+  kind?: string
+  publish_status?: string | null
+  archived_path?: string | null
   error_message?: string | null
   created_at?: string | null
+}
+
+export interface SplitOutput {
+  id: number
+  final_path: string
+  file_size?: number | null
+  duration_seconds?: number | null
+}
+
+export interface QueueReviewOut {
+  queued: number
+  skipped: number
+  job_ids: number[]
+}
+
+export interface BackendSplitPointHistory {
+  id: number
+  split_job_id?: number | null
+  selected_time?: number | null
+  total_duration?: number | null
+  fraction?: number | null
+  method?: string | null
+  was_correct: boolean
+  created_at?: string | null
+}
+
+export interface BackendShowProfile {
+  id: number
+  series_id: number
+  auto_split_enabled: number
+  preference: 'split_always' | 'split_never' | 'review_first'
+  median_fraction?: number | null
+  fraction_count: number
+  history: BackendSplitPointHistory[]
 }
 
 export interface ReviewFrame {
@@ -181,18 +302,58 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ selected_point: selectedPoint }),
     }),
+  mergeJob: (id: number) =>
+    request<{ status: string; job_id: number; parent_job_id: number }>(
+      `/queue/${id}/merge`,
+      { method: 'POST' },
+    ),
   cancelJob: (id: number) =>
     request<any>(`/queue/${id}/cancel`, { method: 'POST' }),
+  queueReviewJobs: (scope: 'episode' | 'season' | 'show', id: number) =>
+    request<QueueReviewOut>('/queue/review', {
+      method: 'POST',
+      body: JSON.stringify({ scope, id }),
+    }),
   startScan: () => request<any>(`/queue/scan`, { method: 'POST' }),
   getScan: (id: number) => request<any>(`/queue/scans/${id}`),
   getJobFrames: (id: number) => request<ReviewFrame[]>(`/queue/${id}/frames`),
+  getJobOutputs: (id: number) =>
+    request<SplitOutput[]>(`/queue/${id}/outputs`),
 
   // Settings
   getSettings: () => request<Record<string, any>>('/settings'),
+  getPaths: () => request<BackendPaths>('/settings/paths'),
   updateSetting: (key: string, value: any) =>
     request(`/settings/${key}`, {
       method: 'PUT',
       body: JSON.stringify(value),
+    }),
+
+  // Plex (optional link: post-split library scans)
+  getPlexStatus: () => request<BackendPlexStatus>('/plex/status'),
+  startPlexOAuth: () =>
+    request<BackendPlexOAuthStart>('/plex/oauth/start', { method: 'POST' }),
+  pollPlexOAuth: (pinId: number) =>
+    request<BackendPlexOAuthPoll>(`/plex/oauth/poll/${pinId}`),
+  updatePlexSettings: (body: {
+    server_url?: string
+    media_root?: string
+    refresh_on_split?: boolean
+  }) =>
+    request<BackendPlexStatus>('/plex/settings', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  refreshPlex: () =>
+    request<BackendPlexStatus>('/plex/refresh', { method: 'POST' }),
+  unlinkPlex: () =>
+    request<BackendPlexStatus>('/plex/link', { method: 'DELETE' }),
+
+  // Archive of pre-split originals
+  getArchive: () => request<BackendArchivedFile[]>('/archive'),
+  purgeArchive: () =>
+    request<{ deleted: number; remaining: number }>('/archive/purge', {
+      method: 'POST',
     }),
 
   // Folders
@@ -232,6 +393,10 @@ export const api = {
     request<BackendLibraryScan>(`/libraries/${libraryId}/scan`, {
       method: 'POST',
     }),
+  probeLibrary: (libraryId: number) =>
+    request<BackendLibraryScan>(`/libraries/${libraryId}/probe`, {
+      method: 'POST',
+    }),
   syncLibrary: (libraryId: number) =>
     request<BackendSyncResult>(`/libraries/${libraryId}/sync`, {
       method: 'POST',
@@ -240,6 +405,11 @@ export const api = {
   // Scoped metadata scans (explicit library_id; one active scan at a time)
   scanShow: (showId: number, libraryId: number) =>
     request<BackendLibraryScan>(`/shows/${showId}/scan`, {
+      method: 'POST',
+      body: JSON.stringify({ library_id: libraryId }),
+    }),
+  probeShow: (showId: number, libraryId: number) =>
+    request<BackendLibraryScan>(`/shows/${showId}/probe`, {
       method: 'POST',
       body: JSON.stringify({ library_id: libraryId }),
     }),
@@ -255,6 +425,8 @@ export const api = {
     }),
 
   // Library scans
+  getActiveLibraryScan: () =>
+    request<BackendLibraryScan | null>('/library-scans/active'),
   getLibraryScan: (scanId: number) =>
     request<BackendLibraryScan>(`/library-scans/${scanId}`),
   stopLibraryScan: (scanId: number) =>
@@ -278,6 +450,9 @@ export const api = {
     }),
   getEpisodeHistory: (episodeId: number) =>
     request<BackendJob[]>(`/episodes/${episodeId}/history`),
+  getEpisodeContext: (episodeId: number) =>
+    request<BackendEpisodeContext>(`/episodes/${episodeId}/context`),
+  getFlaggedEpisodes: () => request<FlaggedEpisode[]>('/episodes/flagged'),
 
   // Shows
   getShows: (libraryId?: number) => {
@@ -285,6 +460,19 @@ export const api = {
     return request<BackendShow[]>(`/shows${qs}`)
   },
   getShow: (showId: number) => request<BackendShowDetail>(`/shows/${showId}`),
+  getShowProfile: (showId: number) =>
+    request<BackendShowProfile>(`/shows/${showId}/profile`),
+  updateShowProfile: (
+    showId: number,
+    body: {
+      auto_split_enabled: number
+      preference: 'split_always' | 'split_never' | 'review_first'
+    },
+  ) =>
+    request<BackendShowProfile>(`/shows/${showId}/profile`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
   setShowState: (showId: number, candidateState: CandidateState) =>
     request<BackendShowAction>(`/shows/${showId}/state`, {
       method: 'PUT',

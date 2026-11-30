@@ -1,5 +1,6 @@
 import logging
 import os
+import threading
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,8 +19,12 @@ from routers import (
     episodes,
     scoped_scans,
     profiles,
+    plex,
+    archive as archive_router,
 )
+from services import archive
 from services.library_scan import reclaim_stale_library_scans
+from services.scanner import resume_interrupted_analyses
 from services.seed import seed_from_file
 from services.watcher import start_watchers, stop_watchers, refresh_watchers
 
@@ -42,12 +47,43 @@ finally:
     _startup_db.close()
 
 
+def _purge_archives() -> None:
+    """Delete archived originals past the retention window."""
+    session = SessionLocal()
+    try:
+        removed = archive.purge_expired(session)
+        if removed:
+            logger.info("Purged %s expired archive file(s)", len(removed))
+    except Exception:
+        logger.warning("Archive purge failed", exc_info=True)
+    finally:
+        session.close()
+
+
+def _start_archive_sweep() -> threading.Event:
+    """Hourly retention sweep; the archive outlives a single split job."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        while not stop.wait(3600):
+            _purge_archives()
+
+    threading.Thread(target=loop, name="archive-sweep", daemon=True).start()
+    return stop
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    resumed = resume_interrupted_analyses()
+    if resumed:
+        logger.info("Resuming %s interrupted split analysis job(s)", resumed)
     start_watchers()
+    _purge_archives()
+    stop_archive_sweep = _start_archive_sweep()
     try:
         yield
     finally:
+        stop_archive_sweep.set()
         stop_watchers()
 
 
@@ -81,6 +117,8 @@ app.include_router(
 )
 app.include_router(episodes.router, prefix="/api/v1/episodes", tags=["episodes"])
 app.include_router(scoped_scans.router, tags=["scoped-scans"])
+app.include_router(plex.router, prefix="/api/v1/plex", tags=["plex"])
+app.include_router(archive_router.router, prefix="/api/v1/archive", tags=["archive"])
 
 
 @app.get("/api/health")

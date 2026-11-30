@@ -33,7 +33,7 @@ export default function Layout({ children }: LayoutProps) {
 
       <nav className={`sidebar${drawerOpen ? ' open' : ''}`}>
         <div className="sidebar-logo">
-          <Icon name="book" size={20} color="#2e7d32" />
+          <Icon name="logo" size={22} color="#2e7d32" />
           <strong>Splitarr</strong>
         </div>
         <ul className="sidebar-nav">

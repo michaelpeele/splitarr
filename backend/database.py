@@ -38,6 +38,9 @@ _SCHEMA_ADDITIONS = {
     },
     "split_jobs": {
         "parent_job_id": "INTEGER",
+        "kind": "VARCHAR NOT NULL DEFAULT 'split'",
+        "archived_path": "VARCHAR",
+        "publish_status": "TEXT",
     },
     "scan_tasks": {
         "worker_id": "VARCHAR",
@@ -45,6 +48,8 @@ _SCHEMA_ADDITIONS = {
         "library_id": "INTEGER",
         "target_scope": "VARCHAR",
         "target_id": "INTEGER",
+        "skipped_files": "INTEGER DEFAULT 0",
+        "probe_only": "BOOLEAN NOT NULL DEFAULT 0",
     },
 }
 
@@ -66,6 +71,18 @@ def _unique_index_names_for(conn, table: str, column: str) -> list[str]:
         if columns == [column]:
             names.append(index_name)
     return names
+
+
+# SQLite does not index foreign keys, so per-episode lookups scanned the whole
+# table: listing one show's files meant one 64k-row scan per episode.
+_FOREIGN_KEY_INDEXES = (
+    ("ix_episode_files_episode_id", "episode_files", "episode_id"),
+    ("ix_episode_file_sources_episode_file_id", "episode_file_sources", "episode_file_id"),
+    ("ix_episodes_season_id", "episodes", "season_id"),
+    ("ix_seasons_series_id", "seasons", "series_id"),
+    ("ix_split_jobs_episode_file_id", "split_jobs", "episode_file_id"),
+    ("ix_split_jobs_source_path", "split_jobs", "source_path"),
+)
 
 
 def ensure_schema() -> None:
@@ -118,6 +135,17 @@ def ensure_schema() -> None:
                 conn, "episode_files", "source_key"
             ):
                 conn.execute(text(f"DROP INDEX IF EXISTS {index_name}"))
+            tables.add("episode_file_sources")
+
+        for index_name, table, column in _FOREIGN_KEY_INDEXES:
+            if table not in tables:
+                continue
+            conn.execute(
+                text(
+                    f"CREATE INDEX IF NOT EXISTS {index_name} "
+                    f"ON {table}({column})"
+                )
+            )
 
         if "scan_tasks" in tables:
             active = conn.execute(

@@ -6,6 +6,7 @@ Frames are extracted around a split candidate and stored under
 file's basename, which is validated before serving so the endpoint can never
 escape the frames directory.
 """
+import json
 import os
 import re
 from typing import List, Dict
@@ -22,6 +23,37 @@ def _frames_dir() -> str:
     return d
 
 
+def _manifest_path(job_id: int) -> str:
+    return os.path.join(_frames_dir(), f"job{job_id}.json")
+
+
+def _cached_frames(job_id: int, center_time: float) -> List[Dict[str, object]]:
+    """Frames already extracted for this exact split point, if any.
+
+    Extracting a strip costs one ffmpeg seek per frame, which is seconds per
+    page load on network storage, so a matching strip is reused.
+    """
+    path = _manifest_path(job_id)
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        saved_center = float(data.get("center"))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return []
+    if abs(saved_center - float(center_time)) > 0.01:
+        return []
+
+    frames = []
+    for entry in data.get("frames", []):
+        name = entry.get("file")
+        if not name or not os.path.isfile(os.path.join(_frames_dir(), name)):
+            return []
+        frames.append({"timestamp": entry["timestamp"], "url": f"/api/v1/frames/{name}"})
+    return frames
+
+
 def get_or_extract_frames(
     job_id: int,
     source_path: str,
@@ -34,6 +66,10 @@ def get_or_extract_frames(
     Extract a strip of frames around ``center_time`` and return them as
     ``[{"timestamp": float, "url": str}, ...]``.
     """
+    cached = _cached_frames(job_id, center_time)
+    if cached:
+        return cached
+
     out_dir = _frames_dir()
     frames = extract_frames_around(
         source_path,
@@ -44,10 +80,25 @@ def get_or_extract_frames(
         output_dir=out_dir,
         prefix=f"job{job_id}",
     )
+    kept = [f for f in frames if os.path.isfile(f["path"])]
+    if kept:
+        try:
+            with open(_manifest_path(job_id), "w", encoding="utf-8") as handle:
+                json.dump(
+                    {
+                        "center": center_time,
+                        "frames": [
+                            {"timestamp": f["timestamp"], "file": os.path.basename(f["path"])}
+                            for f in kept
+                        ],
+                    },
+                    handle,
+                )
+        except OSError:
+            pass
     return [
         {"timestamp": f["timestamp"], "url": f"/api/v1/frames/{os.path.basename(f['path'])}"}
-        for f in frames
-        if os.path.isfile(f["path"])
+        for f in kept
     ]
 
 

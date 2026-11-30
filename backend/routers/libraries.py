@@ -1,5 +1,6 @@
 import threading
 from datetime import datetime
+from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -35,6 +36,7 @@ def create_scan_task(
     library_id: int,
     target_scope: str = "library",
     target_id=None,
+    probe_only: bool = False,
 ) -> ScanTask:
     """Create the one active metadata scan. Shared by library and scoped starts."""
     with _scan_start_lock:
@@ -57,6 +59,7 @@ def create_scan_task(
             library_id=library_id,
             target_scope=target_scope,
             target_id=target_id,
+            probe_only=probe_only,
             status="pending",
         )
         db.add(task)
@@ -216,6 +219,24 @@ def start_library_scan(
     return task
 
 
+@router.post("/{library_id}/probe", response_model=LibraryScanOut)
+def start_library_probe(
+    library_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Probe file runtimes for this library without refreshing metadata."""
+    if not db.get(Library, library_id):
+        raise HTTPException(status_code=404, detail="Library not found")
+
+    try:
+        task = create_scan_task(db, library_id=library_id, probe_only=True)
+    except ScanStartConflict:
+        raise HTTPException(status_code=409, detail="A library scan is already active")
+    launch_scan(background_tasks, task.id)
+    return task
+
+
 @router.post("/{library_id}/sync", response_model=SyncResult)
 def sync_library(library_id: int, db: Session = Depends(get_db)):
     """Apply pending hides for this library and stamp the sync time."""
@@ -243,6 +264,15 @@ def sync_library(library_id: int, db: Session = Depends(get_db)):
         .count()
     )
     return SyncResult(synced=synced, hidden=hidden)
+
+
+@scan_router.get("/active", response_model=Optional[LibraryScanOut])
+def get_active_library_scan(db: Session = Depends(get_db)):
+    """Return the pending/running library scan, or null when the app is idle.
+
+    Registered before /{scan_id} so 'active' is not parsed as a scan id.
+    """
+    return library_scan.active_library_scan(db)
 
 
 @scan_router.get("/{scan_id}", response_model=LibraryScanOut)
