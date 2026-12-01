@@ -1,7 +1,7 @@
 import Icon from '../components/atoms/Icon';
 
 const notes = [
-  { version: '0.2.0-placeholder', title: 'TV library UI pass', body: 'Library, show detail, and review shells. No update service wired.' },
+  { version: '0.2.0', title: 'Review workspace and mobile layouts', body: 'Tabbed review queue, compact phone and iPad layouts, and refresh-safe installed-app updates.' },
   { version: '0.1.0', title: 'Phase 1 baseline', body: 'Sandbox verification and core split workflow.' },
 ];
 
@@ -19,7 +19,7 @@ export default function Updates() {
           <h3>Current version</h3>
         </div>
         <div className="update-current">
-          <strong>0.2.0-placeholder</strong>
+          <strong>0.2.0</strong>
           <span className="status-chip muted-chip">Up to date</span>
           <button className="primary" type="button">Check for updates</button>
         </div>

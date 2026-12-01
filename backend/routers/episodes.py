@@ -17,6 +17,8 @@ from models import (
     SplitJob,
 )
 from schemas import (
+    BatchEpisodeRequest,
+    BatchOut,
     EpisodeContextOut,
     EpisodeOverrideRequest,
     EpisodeReviewOut,
@@ -153,6 +155,31 @@ def flagged_episodes(db: Session = Depends(get_db)):
     return flagged
 
 
+def _apply_approve_as_is(db: Session, episode: Episode) -> None:
+    """Mark one episode kept whole and retire any live review job."""
+    _cancel_awaiting_jobs(db, episode)
+    episode.approved_as_is = True
+    episode.override_point = None
+    episode.reviewed_at = datetime.utcnow()
+    for file in episode.files:
+        file.potential_double = False
+
+
+@router.post("/batch/approve-as-is", response_model=BatchOut)
+def batch_approve_as_is(
+    body: BatchEpisodeRequest, db: Session = Depends(get_db)
+):
+    """Keep several flagged episodes as they are in one request."""
+    ids = list(dict.fromkeys(body.episode_ids))
+    episodes = db.query(Episode).filter(Episode.id.in_(ids)).all()
+    for episode in episodes:
+        _apply_approve_as_is(db, episode)
+    db.commit()
+    return BatchOut(
+        updated=len(episodes), skipped=len(ids) - len(episodes)
+    )
+
+
 @router.get("/{episode_id}/context", response_model=EpisodeContextOut)
 def episode_context(episode_id: int, db: Session = Depends(get_db)):
     """Resolve an episode to its show so the review page needs one lookup."""
@@ -173,12 +200,7 @@ def episode_context(episode_id: int, db: Session = Depends(get_db)):
 def approve_as_is(episode_id: int, db: Session = Depends(get_db)):
     """Mark an episode reviewed with no split needed."""
     episode = _get_episode(db, episode_id)
-    _cancel_awaiting_jobs(db, episode)
-    episode.approved_as_is = True
-    episode.override_point = None
-    episode.reviewed_at = datetime.utcnow()
-    for file in episode.files:
-        file.potential_double = False
+    _apply_approve_as_is(db, episode)
     db.commit()
     return _review_out(episode)
 

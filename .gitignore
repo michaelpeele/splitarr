@@ -10,6 +10,10 @@ tailscale-data/
 *.db-wal
 .backup/
 
+# Agent workspace and looparr runtime state
+.kilo/
+.looparr/
+
 # Local runtime and test artifacts
 __pycache__/
 *.pyc

@@ -83,6 +83,7 @@ export default function Library() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [filtersHidden, setFiltersHidden] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showScanBusy, setShowScanBusy] = useState<string | null>(null);
   const [flyers, setFlyers] = useState<ScanFlyer[]>([]);
@@ -305,7 +306,7 @@ export default function Library() {
         </div>
       )}
 
-      <div className="library-toolbar">
+      <div className={`library-toolbar${filtersHidden ? ' is-filters-hidden' : ''}`}>
         <label className="library-select">
           <Icon name="book" size={12} />
           <select
@@ -321,9 +322,25 @@ export default function Library() {
           </select>
         </label>
 
+        <button
+          className="filter-toggle"
+          type="button"
+          onClick={() => {
+            setFiltersHidden(false);
+            setMobileFiltersOpen((open) => !open);
+          }}
+          aria-expanded={mobileFiltersOpen}
+          aria-controls="library-filters"
+        >
+          Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+          <span className="filter-toggle-chevron">
+            <Icon name="down" size={12} />
+          </span>
+        </button>
+
         {filtersHidden ? (
           <button
-            className="text-button"
+            className="text-button desktop-only"
             type="button"
             onClick={() => setFiltersHidden(false)}
             aria-expanded={false}
@@ -331,8 +348,11 @@ export default function Library() {
             Show{activeFilterCount > 0 ? ` (${activeFilterCount} active)` : ''}
           </button>
         ) : (
-          <>
-            <span className="muted tiny filter-label">Filter:</span>
+          <div
+            id="library-filters"
+            className={`filter-fields${mobileFiltersOpen ? ' is-open' : ''}`}
+          >
+            <span className="muted tiny filter-label desktop-only">Filter:</span>
             <FilterSelect
               ariaLabel="Filter by view"
               allLabel="All TV Shows"
@@ -354,17 +374,8 @@ export default function Library() {
               options={DECADE_OPTIONS}
               onChange={setDecade}
             />
-            <label className="search-field">
-              <Icon name="search" size={14} />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search shows…"
-                aria-label="Search shows"
-              />
-            </label>
             <button
-              className="text-button"
+              className="text-button filter-clear"
               type="button"
               onClick={clearFilters}
               disabled={activeFilterCount === 0}
@@ -372,15 +383,25 @@ export default function Library() {
               Clear
             </button>
             <button
-              className="text-button"
+              className="text-button desktop-only"
               type="button"
               onClick={() => setFiltersHidden(true)}
               aria-expanded={true}
             >
               Hide filters
             </button>
-          </>
+          </div>
         )}
+
+        <label className="search-field">
+          <Icon name="search" size={14} />
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search shows…"
+            aria-label="Search shows"
+          />
+        </label>
 
         <button
           className="ghost"
@@ -431,6 +452,7 @@ export default function Library() {
           <div className="progress-meta">
             <span className="muted tiny">
               {scanStage}
+              {scan.unchangedFiles > 0 && ` · ${scan.unchangedFiles} unchanged skipped`}
               {scan.skippedFiles > 0 && ` · ${scan.skippedFiles} unparseable`}
             </span>
             <span className="muted tiny">
@@ -475,7 +497,7 @@ export default function Library() {
       {!loading && visible.length === 0 ? (
         <div className="empty-state panel">{error ? 'Could not load shows.' : emptyText}</div>
       ) : !loading ? (
-        <div className={`library-columns${view === 'hidden' ? ' has-hidden-panel' : ''}`}>
+        <div className="library-columns">
           <div>
             {query ? (
               <div className="poster-grid">
@@ -519,20 +541,6 @@ export default function Library() {
               </button>
             ))}
           </nav>
-
-          {view === 'hidden' && (
-            <aside>
-              <h3 className="group-title">HIDDEN ONLY</h3>
-              <div className="hidden-grid">
-                {pagedVisible.map((show) => <LibraryCard
-                  key={show.id}
-                  show={show}
-                  scanning={showScanBusy === show.id}
-                  onScan={(item) => scanShow(item)}
-                />)}
-              </div>
-            </aside>
-          )}
         </div>
       ) : null}
 

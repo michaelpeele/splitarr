@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { HashRouter, Route, Routes } from 'react-router-dom';
 import Layout from './components/organisms/Layout';
 import { LibraryProvider } from './context/LibraryContext';
 import Activity from './pages/Activity';
@@ -14,7 +14,9 @@ import Updates from './pages/Updates';
 export default function App() {
   return (
     <LibraryProvider>
-      <BrowserRouter>
+      {/* Hash routing keeps the current page across a refresh without a
+          server-side SPA rewrite (`/#queue`), matching Curatarr. */}
+      <HashRouter>
         <Layout>
           <Routes>
             <Route path="/" element={<Library />} />
@@ -28,7 +30,7 @@ export default function App() {
             <Route path="/dashboard" element={<Dashboard />} />
           </Routes>
         </Layout>
-      </BrowserRouter>
+      </HashRouter>
     </LibraryProvider>
   );
 }

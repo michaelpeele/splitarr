@@ -1,14 +1,33 @@
 import os
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 DATA_DIR = os.getenv("DATA_DIR", "./data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
 DATABASE_URL = f"sqlite:///{DATA_DIR}/splitarr.db"
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+engine = create_engine(
+    DATABASE_URL,
+    connect_args={"check_same_thread": False, "timeout": 30},
+)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
+
+@event.listens_for(engine, "connect")
+def _configure_sqlite(dbapi_connection, _connection_record):
+    """Let the UI keep reading while a scan or split job writes.
+
+    The default rollback journal takes an exclusive lock on every commit. A
+    scan that commits per file and a split worker writing at the same moment
+    then failed each other with 'database is locked'. WAL keeps readers out of
+    the writer's way, and the busy timeout rides out short write bursts.
+    """
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA busy_timeout=30000")
+    cursor.execute("PRAGMA synchronous=NORMAL")
+    cursor.close()
 
 
 # Lightweight, idempotent backfill for existing SQLite databases. create_all()
@@ -23,6 +42,10 @@ _SCHEMA_ADDITIONS = {
         "synced_at": "DATETIME",
         "runtime_multiplier": "FLOAT",
         "runtime_min_delta_minutes": "FLOAT",
+        "tvmaze_id": "INTEGER",
+        "metadata_source": "VARCHAR",
+        "poster_url": "VARCHAR",
+        "metadata_checked_at": "DATETIME",
     },
     "seasons": {
         "runtime_multiplier": "FLOAT",
@@ -49,7 +72,13 @@ _SCHEMA_ADDITIONS = {
         "target_scope": "VARCHAR",
         "target_id": "INTEGER",
         "skipped_files": "INTEGER DEFAULT 0",
+        "unchanged_files": "INTEGER DEFAULT 0",
         "probe_only": "BOOLEAN NOT NULL DEFAULT 0",
+        "full_scan": "BOOLEAN NOT NULL DEFAULT 0",
+    },
+    "scan_fingerprints": {
+        "mapped_count": "INTEGER DEFAULT 0",
+        "dir_mtime": "FLOAT",
     },
 }
 

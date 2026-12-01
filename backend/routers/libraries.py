@@ -37,6 +37,7 @@ def create_scan_task(
     target_scope: str = "library",
     target_id=None,
     probe_only: bool = False,
+    full_scan: bool = False,
 ) -> ScanTask:
     """Create the one active metadata scan. Shared by library and scoped starts."""
     with _scan_start_lock:
@@ -60,6 +61,7 @@ def create_scan_task(
             target_scope=target_scope,
             target_id=target_id,
             probe_only=probe_only,
+            full_scan=full_scan,
             status="pending",
         )
         db.add(task)
@@ -205,14 +207,19 @@ def delete_root(library_id: int, root_id: int, db: Session = Depends(get_db)):
 def start_library_scan(
     library_id: int,
     background_tasks: BackgroundTasks,
+    full: bool = False,
     db: Session = Depends(get_db),
 ):
-    """Start a metadata scan over only this library's include roots."""
+    """Start a metadata scan over only this library's include roots.
+
+    `full=true` ignores stored folder fingerprints, which is the recovery path
+    when a file was replaced in place without changing its directory.
+    """
     if not db.get(Library, library_id):
         raise HTTPException(status_code=404, detail="Library not found")
 
     try:
-        task = create_scan_task(db, library_id=library_id)
+        task = create_scan_task(db, library_id=library_id, full_scan=full)
     except ScanStartConflict:
         raise HTTPException(status_code=409, detail="A library scan is already active")
     launch_scan(background_tasks, task.id)

@@ -54,12 +54,18 @@ def search_tv(query: str, year: Optional[int] = None) -> Optional[list[dict]]:
     return results if isinstance(results, list) else []
 
 
-def get_tv_details(tmdb_id: int) -> Optional[dict]:
+def get_tv_details(
+    tmdb_id: int, *, season_numbers: Optional[set[int]] = None
+) -> Optional[dict]:
     """Fetch one TV show, then merge each season's episodes into the result.
 
     TMDB does not return full episode lists from /tv/{id}; episode data lives
     on /tv/{id}/season/{n}. Cached raw JSON keeps the merged shape so future
     parsing needs no refetch.
+
+    `season_numbers` restricts the per-season requests to the seasons the
+    library actually has on disk. A long-running show can have 50+ seasons on
+    TMDB, and fetching each one could stall a scan for minutes on a slow link.
     """
     tv_id = int(tmdb_id)
     details = _get(f"/tv/{tv_id}", {"append_to_response": "seasons"})
@@ -70,12 +76,15 @@ def get_tv_details(tmdb_id: int) -> Optional[dict]:
     if not isinstance(seasons, list):
         return details
 
+    wanted = {int(number) for number in season_numbers} if season_numbers is not None else None
     merged_episodes = []
     for season in seasons:
         if not isinstance(season, dict):
             continue
         number = _int(season.get("season_number"))
         if number is None:
+            continue
+        if wanted is not None and number not in wanted:
             continue
         season_data = _get(f"/tv/{tv_id}/season/{number}")
         if not season_data:

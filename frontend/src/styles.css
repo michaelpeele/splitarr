@@ -1,6 +1,12 @@
 @import './theme/tokens.css';
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
+html {
+  /* Stops mobile Safari from inflating text in the blocks it guesses are wide
+     (the review tables), which made some tabs render larger than others. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 body {
   font-family: Inter, 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   font-size: 13px;
@@ -108,16 +114,18 @@ tr:hover { background: var(--color-row-hover); }
   color: var(--color-text-strong);
   border-left-color: var(--color-primary);
 }
-.app-main { flex: 1; min-width: 0; padding: 20px 24px 68px; overflow-x: hidden; overflow-x: clip; }
+.app-main { flex: 1; min-width: 0; padding: 20px 24px; overflow-x: hidden; overflow-x: clip; }
 .drawer-scrim { display: none; }
 
+/* Desktop has the sidebar; the bottom row exists only for the mobile shell,
+   where it is turned back on inside the 720px query below. */
 .bottom-bar {
   position: fixed;
   left: 190px;
   right: 0;
   bottom: 0;
   height: 44px;
-  display: flex;
+  display: none;
   align-items: center;
   gap: 16px;
   padding: 0 18px;
@@ -139,8 +147,14 @@ tr:hover { background: var(--color-row-hover); }
 .review-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 20px; }
 .review-tab { background: var(--color-surface); color: var(--color-muted); padding: 7px 12px; border-radius: var(--radius-sm); font-size: 12px; }
 .review-tab.active { background: var(--color-primary); color: #fff; }
+.batch-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+.batch-bar .batch-count { font-size: 12px; color: var(--color-text-strong); min-width: 72px; }
+.batch-bar button { padding: 4px 10px; font-size: 12px; }
+.batch-check { width: 30px; text-align: center; }
+.batch-check input[type="checkbox"] { accent-color: var(--color-primary); cursor: pointer; }
+tr.row-selected { background: var(--color-surface); }
 
-.page { max-width: 1400px; margin: 0 auto; }
+.page { width: 100%; max-width: none; margin: 0; }
 .page-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 h2 { font-size: 18px; font-weight: 650; color: var(--color-text-strong); }
 h3 { font-size: 14px; color: var(--color-text-strong); }
@@ -197,9 +211,10 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
 .search-field input { width: 100%; }
 .toolbar-hint { margin-left: auto; }
 .filter-label { white-space: nowrap; }
+.filter-toggle { display: none; }
+.filter-fields { display: contents; }
 .toggle-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .library-columns { display: grid; grid-template-columns: 1fr 24px; gap: 18px; align-items: start; }
-.library-columns.has-hidden-panel { grid-template-columns: 1fr 24px 340px; }
 .letter-group { scroll-margin-top: 60px; }
 .letter-rolodex { position: sticky; top: 12px; align-self: start; display: flex; flex-direction: column; gap: 1px; }
 .letter-rolodex.is-hidden { visibility: hidden; }
@@ -209,8 +224,7 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
 .library-sentinel { height: 1px; }
 .library-note { margin-top: 16px; color: var(--color-muted); font-size: 11px; }
 .group-title { font-size: 11px; color: var(--color-muted); letter-spacing: .08em; margin: 12px 0 8px; }
-.poster-grid, .hidden-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 10px; }
-.hidden-grid { grid-template-columns: repeat(2, minmax(130px, 1fr)); }
+.poster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 10px; }
 .poster-card { background: var(--color-panel); border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
 .poster-card.is-hidden { border-style: dashed; border-color: #555; }
 .poster-card.is-pending-hide { border-color: var(--color-warning); box-shadow: inset 0 0 0 1px rgba(255,152,0,.35); }
@@ -232,6 +246,40 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
   color: var(--color-muted);
 }
 .poster-art:hover { background: #282828; }
+.poster-art-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-muted);
+}
+.poster-art-open:hover { background: #282828; }
+/* Only on a card without a poster: opens the manual metadata picker. */
+.poster-search {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .65);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-strong);
+}
+.poster-search:hover { background: var(--color-primary); border-color: var(--color-primary); }
 .poster-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 1; background: #0d0d0d; }
 .poster-fallback { position: relative; z-index: 1; font-size: 11px; letter-spacing: .08em; }
 .pending-hide-badge {
@@ -249,7 +297,8 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
 }
 .approved-mark { color: #81c784; }
 .poster-meta { padding: 6px 7px 4px; }
-.poster-title { display: block; color: var(--color-text-strong); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poster-title { display: block; width: 100%; text-align: center; color: var(--color-text-strong); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poster-facts { text-align: center; }
 .card-actions { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-top: 1px solid var(--color-border); background: var(--color-surface); }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; background: transparent; border-color: transparent; color: var(--color-muted); }
 .icon-button:hover { background: #333; }
@@ -405,6 +454,35 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
 .manual-row label { color: var(--color-muted); }
 .form-actions { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--color-border); padding-top: 12px; }
 
+.match-panel { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.match-search { display: flex; align-items: center; gap: 6px; }
+.match-search input { flex: 1; max-width: 420px; }
+.match-results { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; }
+.match-result {
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--color-table-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+.match-poster {
+  width: 46px;
+  height: 66px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: #111;
+  font-size: 9px;
+}
+.match-poster img { width: 100%; height: 100%; object-fit: cover; }
+.match-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.match-overview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
 .settings-section { margin-bottom: 14px; }
 .section-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .admin-grid { display: grid; grid-template-columns: repeat(2, minmax(220px, 1fr)); gap: 14px; margin-top: 12px; }
@@ -456,13 +534,16 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
 .level-debug { color: var(--color-muted); }
 
 @media (max-width: 900px) {
-  .library-columns,
-  .library-columns.has-hidden-panel { grid-template-columns: 1fr; }
+  .library-columns { grid-template-columns: 1fr; }
   .letter-rolodex { display: none; }
   .review-layout { grid-template-columns: 1fr; }
   /* The season list is a desktop sidebar; on narrow screens it pushed the
      review panel off the first screen, so use Previous/Next Episode instead. */
   .review-episodes { display: none; }
+}
+@media (min-width: 721px) {
+  /* Hiding filters on desktop still hides the search field, as it always has. */
+  .library-toolbar.is-filters-hidden .search-field { display: none; }
 }
 @media (max-width: 720px) {
   .mobile-menu-button { display: inline-flex; }
@@ -470,18 +551,47 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
   .sidebar.open { transform: translateX(0); }
   .drawer-scrim { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(0,0,0,.6); }
   .app-main { padding: 54px 12px 74px; }
-  .bottom-bar { left: 0; height: 56px; padding: 0 6px; gap: 6px; }
+  .bottom-bar { display: flex; left: 0; height: 56px; padding: 0 6px; gap: 6px; }
+  .match-result { grid-template-columns: 40px 1fr; }
+  .match-result .primary { grid-column: 2; justify-self: start; }
   .bottom-nav { flex: 1; justify-content: space-around; gap: 4px; }
   .bottom-action { flex-direction: column; gap: 2px; padding: 6px 10px; min-width: 64px; font-size: 10px; }
   .bottom-action.active { background: var(--color-surface); }
   .bottom-label { display: none; }
   .bottom-status { display: none; }
-  .library-toolbar { gap: 6px; }
-  .library-select, .search-field { flex: 1 1 100%; max-width: none; }
+  .library-toolbar { gap: 6px; position: static; }
+  .library-select { flex: 1 1 auto; min-width: 0; }
+  .library-select select { flex: 1; max-width: none; min-width: 0; }
+  .search-field { flex: 1 1 100%; max-width: none; }
+  .filter-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    background: var(--color-surface);
+  }
+  .filter-toggle-chevron { display: inline-flex; transition: transform .15s ease; }
+  .filter-toggle[aria-expanded="true"] .filter-toggle-chevron { transform: rotate(180deg); }
+  .library-toolbar .desktop-only { display: none; }
+  .filter-fields { display: none; }
+  .filter-fields.is-open {
+    display: flex;
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-panel);
+  }
+  .filter-fields .view-dropdown,
+  .filter-fields .view-dropdown-button,
+  .filter-fields .view-dropdown-menu { width: 100%; }
+  .filter-fields .filter-clear { align-self: flex-start; }
   .toolbar-hint { display: none; }
   .admin-grid { grid-template-columns: 1fr; }
   .poster-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .hidden-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detail-hero { min-height: 240px; padding: 12px; }
   .detail-header { grid-template-columns: 76px 1fr; gap: 10px; }
   .detail-poster { height: 114px; }
@@ -506,10 +616,64 @@ h3 { font-size: 14px; color: var(--color-text-strong); }
   .episode-row .row-link { justify-self: end; }
   .row-link-text { display: none; }
   .table-scroll table { min-width: 620px; }
-  .frame-strip { grid-template-columns: repeat(4, 1fr); }
+  /* Stacked rows show an icon-only review link on a phone; at iPad widths the
+     "Review" label still fits, so that override stays phone-only. */
+  .rows-stack .cell-actions .row-link { width: 24px; height: 24px; }
+
   .large-frame-inner { height: 160px; }
   .manual-row { flex-wrap: wrap; }
   .auto-split-progress { margin-left: 0; }
   .event-row { grid-template-columns: 38px 16px 1fr; }
   .event-row .muted.tiny:last-child { grid-column: 3; }
+}
+
+/* iPad portrait is roughly 768-834px wide and keeps the 190px sidebar, so
+   content is only ~530px: the review tables overflowed there exactly as they
+   did on a phone. Stack them up to 900px (the same breakpoint that collapses
+   the review layout) and keep the visible two-line rows on tablets too. */
+@media (max-width: 900px) {
+  /* Review tables stack into two compact lines per row: the row details stay
+     on the first line and the (long) filename gets its own second line
+     instead of scrolling off the right edge. */
+  .table-scroll table.rows-stack { display: block; width: 100%; min-width: 0; }
+  .rows-stack tbody { display: block; }
+  .rows-stack thead { display: none; }
+  .rows-stack tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+        column-gap: 8px;
+    row-gap: 0;
+    padding: 4px 4px;
+    border-bottom: 1px solid var(--color-table-border);
+  }
+  .rows-stack td { display: block; padding: 0; border-bottom: 0; }
+  .rows-stack .batch-check { flex: 0 0 24px; }
+  .rows-stack .cell-file {
+    order: 9;
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: none;
+    color: var(--color-muted);
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The show name repeats inside the filename line, so drop the column and
+     let the title take the free space on line one. */
+  .rows-stack .cell-show { display: none; }
+  .rows-stack .cell-title { flex: 1 1 0; min-width: 0; max-width: none; }
+  .rows-stack .cell-actions { margin-left: auto; }
+  .rows-stack .cell-meta { color: var(--color-muted); font-size: 11px; }
+  .rows-stack .cell-length { color: var(--color-muted); font-size: 11px; }
+  .batch-bar { gap: 6px; padding: 6px 8px; }
+  .batch-bar .batch-count { min-width: 0; font-size: 11px; }
+  .batch-bar button { padding: 3px 8px; font-size: 11px; }
+  .batch-hint { display: none; }
+  .review-tabs { margin: 10px 0 12px; gap: 6px; }
+  .review-tab { padding: 6px 10px; }
+  .queue-section > .page-header { margin-bottom: 10px; }
+  .queue-section > .page-header h2 { font-size: 16px; }
 }

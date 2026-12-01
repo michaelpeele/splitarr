@@ -1,6 +1,8 @@
 import os
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -11,13 +13,18 @@ from schemas import (
     LibraryEpisodeOut,
     LibrarySeasonOut,
     LibrarySplitOutputOut,
+    MetadataAttach,
+    MetadataCandidateOut,
+    MetadataSearchOut,
     ShowActionResponse,
     ShowDetailOut,
     ShowOut,
     ShowStateUpdate,
 )
-from services import library_scan, runtime_threshold
+from services import library_scan, runtime_threshold, tmdb, tvmaze
 from services.renamer import parse_filename
+from services.titles import year_from_date
+from services.tmdb_cache import store_tv_details
 
 router = APIRouter()
 
@@ -184,12 +191,20 @@ def _season_out(db, season: Season, *, series: Series, global_values=None) -> Li
     return LibrarySeasonOut(**payload)
 
 
-def _show_out(db, show: Series, *, global_values=None) -> ShowOut:
+def _show_out(
+    db, show: Series, *, global_values=None, season_count: int | None = None
+) -> ShowOut:
     # Build fields explicitly: the ORM's null override columns must not be
     # validated as effective threshold values.
     payload = {
         "id": show.id,
+        "season_count": (
+            len(show.seasons) if season_count is None else season_count
+        ),
         "tmdb_id": show.tmdb_id,
+        "tvmaze_id": show.tvmaze_id,
+        "metadata_source": show.metadata_source,
+        "poster_url": show.poster_url,
         "title": show.title,
         "overview": show.overview,
         "poster_path": show.poster_path,
@@ -229,12 +244,125 @@ def list_shows(library_id: int | None = None, db: Session = Depends(get_db)):
         query = query.filter(Series.id.in_(show_ids))
     shows = query.order_by(Series.title, Series.id).all()
     global_values = runtime_threshold.get_global_threshold(db)
-    return [_show_out(db, show, global_values=global_values) for show in shows]
+    # One grouped query instead of a season count per show (1k+ shows).
+    counts = dict(
+        db.query(Season.series_id, func.count(Season.id))
+        .group_by(Season.series_id)
+        .all()
+    )
+    return [
+        _show_out(
+            db,
+            show,
+            global_values=global_values,
+            season_count=int(counts.get(show.id, 0)),
+        )
+        for show in shows
+    ]
 
 
 @router.get("/{show_id}", response_model=ShowDetailOut)
 def get_show(show_id: int, db: Session = Depends(get_db)):
     show = _get_show(db, show_id)
+    return _show_detail_out(db, show)
+
+
+@router.get("/{show_id}/metadata/search", response_model=MetadataSearchOut)
+def search_metadata(
+    show_id: int, query: str = "", db: Session = Depends(get_db)
+) -> MetadataSearchOut:
+    """Search both providers for a manual match, newest titles first.
+
+    The UI uses this when fuzzy matching fails: the title defaults to the
+    show's filename identity, and the user can type the provider's spelling.
+    """
+    show = _get_show(db, show_id)
+    wanted = (query or "").strip() or (show.title or "")
+    results: list[MetadataCandidateOut] = []
+    if wanted and tmdb.has_key():
+        for item in (tmdb.search_tv(wanted) or [])[:8]:
+            if not isinstance(item, dict):
+                continue
+            try:
+                tmdb_id = int(item.get("id"))
+            except (TypeError, ValueError):
+                continue
+            results.append(
+                MetadataCandidateOut(
+                    provider="tmdb",
+                    id=tmdb_id,
+                    title=item.get("name") or item.get("title") or "",
+                    year=year_from_date(item.get("first_air_date")),
+                    poster_url=tmdb.image_url(item.get("poster_path"), "w342"),
+                    overview=item.get("overview") or None,
+                )
+            )
+    if wanted:
+        for raw in (tvmaze.search_shows(wanted) or [])[:8]:
+            parsed = tvmaze.parse_show(raw)
+            if parsed is None:
+                continue
+            results.append(
+                MetadataCandidateOut(
+                    provider="tvmaze",
+                    id=parsed["tvmaze_id"],
+                    title=parsed.get("title") or "",
+                    year=parsed.get("year"),
+                    poster_url=parsed.get("poster_url"),
+                    overview=parsed.get("overview"),
+                )
+            )
+    return MetadataSearchOut(query=wanted, results=results)
+
+
+@router.put("/{show_id}/metadata", response_model=ShowDetailOut)
+def attach_metadata(
+    show_id: int, payload: MetadataAttach, db: Session = Depends(get_db)
+):
+    """Attach (or clear) one provider row picked by hand on the show page."""
+    show = _get_show(db, show_id)
+    if payload.provider is None or payload.id is None:
+        show.tmdb_id = None
+        show.tvmaze_id = None
+        show.metadata_source = None
+        show.poster_path = None
+        show.poster_url = None
+        show.backdrop_path = None
+        show.overview = None
+        show.first_air_date = None
+        show.vote_average = None
+        show.metadata_checked_at = None
+        db.commit()
+        return _show_detail_out(db, show)
+
+    if payload.provider == "tmdb":
+        if not tmdb.has_key():
+            raise HTTPException(status_code=400, detail="TMDB_KEY is not configured")
+        season_numbers = {
+            season.season_number
+            for season in show.seasons
+            if season.season_number is not None
+        }
+        details = tmdb.get_tv_details(
+            int(payload.id), season_numbers=season_numbers or None
+        )
+        if details is None:
+            raise HTTPException(status_code=502, detail="TMDB lookup failed")
+        show.tmdb_id = int(payload.id)
+        show.tvmaze_id = None
+        show.poster_url = None
+        store_tv_details(
+            db, int(payload.id), details, requested_with="manual_match"
+        )
+        show.metadata_source = "tmdb"
+        show.metadata_checked_at = datetime.utcnow()
+    else:
+        parsed = tvmaze.parse_show(tvmaze.get_show(int(payload.id)))
+        if parsed is None:
+            raise HTTPException(status_code=502, detail="TVmaze lookup failed")
+        library_scan.apply_tvmaze_details(show, parsed)
+    db.commit()
+    db.refresh(show)
     return _show_detail_out(db, show)
 
 

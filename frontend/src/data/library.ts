@@ -64,8 +64,10 @@ export interface Show {
   overview: string
   latest: string
   posterLabel: string
+  /** Absolute URL (TVmaze) or a TMDB path; `posterUrl` handles both. */
   posterPath: string | null
   backdropPath: string | null
+  metadataSource: 'tmdb' | 'tvmaze' | null
   candidate: CandidateState
   hidden: boolean
   pendingHide: boolean
@@ -99,6 +101,7 @@ export interface LibraryScan {
   totalFiles: number
   processedFiles: number
   skippedFiles: number
+  unchangedFiles: number
   currentFile: string | null
   errorMessage: string | null
   active: boolean
@@ -283,6 +286,10 @@ export function adaptRoot(raw: BackendLibraryRoot): LibraryRoot {
 export function adaptScan(raw: BackendLibraryScan): LibraryScan {
   const total = Math.max(0, raw.total_files ?? 0)
   const processed = Math.max(0, raw.processed_files ?? 0)
+  // A finished scan is 100% even when the walk skipped whole folders: those
+  // files are counted in the total, so a raw processed/total can stay low.
+  const finished = raw.status === 'completed' || raw.status === 'partial'
+  const active = isActiveScanStatus(raw.status)
   return {
     id: raw.id,
     scope: raw.scope,
@@ -291,10 +298,16 @@ export function adaptScan(raw: BackendLibraryScan): LibraryScan {
     totalFiles: total,
     processedFiles: processed,
     skippedFiles: Math.max(0, raw.skipped_files ?? 0),
+    unchangedFiles: Math.max(0, raw.unchanged_files ?? 0),
     currentFile: raw.current_file ?? null,
     errorMessage: raw.error_message ?? null,
-    active: isActiveScanStatus(raw.status),
-    progress: total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0,
+    active,
+    progress:
+      total > 0
+        ? finished
+          ? 100
+          : Math.min(100, Math.round((processed / total) * 100))
+        : 0,
   }
 }
 
@@ -382,7 +395,8 @@ export function adaptShow(raw: BackendShow): Show {
     id: String(raw.id),
     title,
     year: yearFromDate(raw.first_air_date),
-    seasons: seasonNumbers.length || seasons.length,
+    // The list endpoint sends no seasons array, only the count.
+    seasons: raw.season_count ?? (seasonNumbers.length || seasons.length),
     seasonNumbers,
     seasonIds,
     genre: 'TV series',
@@ -390,8 +404,12 @@ export function adaptShow(raw: BackendShow): Show {
     overview: raw.overview ?? '',
     latest,
     posterLabel: initials(title),
-    posterPath: raw.poster_path ?? null,
+    posterPath: raw.poster_url ?? raw.poster_path ?? null,
     backdropPath: raw.backdrop_path ?? null,
+    metadataSource:
+      raw.metadata_source === 'tmdb' || raw.metadata_source === 'tvmaze'
+        ? raw.metadata_source
+        : null,
     candidate: raw.candidate_state,
     hidden: Boolean(raw.hidden),
     pendingHide: Boolean(raw.pending_hide),

@@ -31,8 +31,10 @@ def _start_scoped_scan(
     if library is None:
         raise HTTPException(status_code=404, detail="Library not found")
 
+    # Database keys only: walking the disk here would pay the whole library walk
+    # before the scan even starts. The scan discovers new files itself.
     source_keys = library_scan.source_keys_for_target(
-        db, request.library_id, target_scope, target_id, target=target
+        db, request.library_id, target_scope, target_id, target=target, candidates=[]
     )
     if not source_keys:
         raise HTTPException(

@@ -93,7 +93,7 @@ def test_library_scan_probes_every_file_and_recomputes_flag(
         ],
     }
 
-    def fake_lookup(title, year):
+    def fake_lookup(title, year, season_numbers=None):
         if runtime_show in title:
             return tmdb_id, details
         return None, None
@@ -264,7 +264,9 @@ def test_failed_probe_clears_stale_double_flag(
     monkeypatch.setattr(
         library_scan,
         "_lookup_tmdb",
-        lambda title, year: (tmdb_id, details) if show_name in title else (None, None),
+        lambda title, year, season_numbers=None: (
+            (tmdb_id, details) if show_name in title else (None, None)
+        ),
     )
 
     probe_calls = []
@@ -334,7 +336,9 @@ def test_stop_during_probe_breaks_promptly(
     monkeypatch.setattr(
         library_scan,
         "_lookup_tmdb",
-        lambda title, year: (tmdb_id, details) if show_name in title else (None, None),
+        lambda title, year, season_numbers=None: (
+            (tmdb_id, details) if show_name in title else (None, None)
+        ),
     )
 
     library = client.post("/api/v1/libraries", json={"name": _unique("StopLib")}).json()
@@ -407,7 +411,9 @@ def test_override_precedence_recomputes_flag_on_rescan(
     monkeypatch.setattr(
         library_scan,
         "_lookup_tmdb",
-        lambda title, year: (tmdb_id, details) if show_name in title else (None, None),
+        lambda title, year, season_numbers=None: (
+            (tmdb_id, details) if show_name in title else (None, None)
+        ),
     )
     monkeypatch.setattr(
         library_scan,
@@ -531,7 +537,9 @@ def test_consistent_runtime_sample_flags_episodes_without_tmdb_runtime(
     monkeypatch.setattr(
         library_scan,
         "_lookup_tmdb",
-        lambda title, year: (tmdb_id, details) if show_name in title else (None, None),
+        lambda title, year, season_numbers=None: (
+            (tmdb_id, details) if show_name in title else (None, None)
+        ),
     )
 
     def fake_probe(path):
@@ -600,7 +608,9 @@ def test_measured_file_lengths_beat_sparse_wrong_tmdb_runtimes(
     monkeypatch.setattr(
         library_scan,
         "_lookup_tmdb",
-        lambda title, year: (tmdb_id, details) if show_name in title else (None, None),
+        lambda title, year, season_numbers=None: (
+            (tmdb_id, details) if show_name in title else (None, None)
+        ),
     )
     monkeypatch.setattr(
         library_scan,

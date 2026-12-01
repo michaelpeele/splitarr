@@ -68,6 +68,24 @@ class QueueReviewOut(BaseModel):
     job_ids: list[int] = []
 
 
+class BatchEpisodeRequest(BaseModel):
+    """Episode ids chosen together on the review screen."""
+
+    episode_ids: list[int] = Field(min_length=1, max_length=1000)
+
+
+class BatchJobRequest(BaseModel):
+    """Split-job ids chosen together on the review screen."""
+
+    job_ids: list[int] = Field(min_length=1, max_length=1000)
+
+
+class BatchOut(BaseModel):
+    updated: int
+    skipped: int
+    job_ids: list[int] = []
+
+
 class ResplitRequest(BaseModel):
     # Non-positive points are rejected by the endpoint so callers get the same
     # 400 as other invalid boundaries instead of a schema-validation 422.
@@ -289,6 +307,7 @@ class LibraryScanOut(BaseModel):
     total_files: int = 0
     processed_files: int = 0
     skipped_files: int = 0
+    unchanged_files: int = 0
     probe_only: bool = False
     current_file: Optional[str] = None
     error_message: Optional[str] = None
@@ -335,7 +354,12 @@ class RuntimeThresholdMixin(BaseModel):
 
 class ShowOut(_CandidateStateMixin, RuntimeThresholdMixin):
     id: int
+    # Season count for cards; the list endpoint has no seasons array.
+    season_count: int = 0
     tmdb_id: Optional[int] = None
+    tvmaze_id: Optional[int] = None
+    metadata_source: Optional[str] = None
+    poster_url: Optional[str] = None
     title: Optional[str] = None
     overview: Optional[str] = None
     poster_path: Optional[str] = None
@@ -402,6 +426,30 @@ class LibrarySeasonOut(RuntimeThresholdMixin):
 
 class ShowDetailOut(ShowOut):
     seasons: list[LibrarySeasonOut] = []
+
+
+MetadataProvider = Literal["tmdb", "tvmaze"]
+
+
+class MetadataCandidateOut(BaseModel):
+    provider: MetadataProvider
+    id: int
+    title: str
+    year: Optional[int] = None
+    poster_url: Optional[str] = None
+    overview: Optional[str] = None
+
+
+class MetadataSearchOut(BaseModel):
+    query: str
+    results: list[MetadataCandidateOut] = []
+
+
+class MetadataAttach(BaseModel):
+    """Attach one provider row to a show; provider None clears the metadata."""
+
+    provider: Optional[MetadataProvider] = None
+    id: Optional[int] = None
 
 
 class ShowStateUpdate(BaseModel):

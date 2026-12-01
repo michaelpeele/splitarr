@@ -183,6 +183,7 @@ def test_rescan_skips_unchanged_files_and_reads_changed_ones(
     progress = _wait_scan(client, task["id"])
     assert progress["status"] == "completed", progress
     assert progress["total_files"] == 2
+    assert progress["unchanged_files"] == 2
     assert read_paths == [], "unchanged files were read again"
 
     # Only the file that changed is re-read; its neighbour stays skipped.
@@ -190,6 +191,248 @@ def test_rescan_skips_unchanged_files_and_reads_changed_ones(
     task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
     assert _wait_scan(client, task["id"])["status"] == "completed"
     assert read_paths == [str(second)], read_paths
+
+
+def test_rescan_reads_a_brand_new_season_folder(client, tmp_path, monkeypatch):
+    """A new season folder has no fingerprint yet, so it is crawled normally."""
+    show_name = _unique("NewSeason")
+    media_root = tmp_path / "new-season-media"
+    season_one = media_root / "Season 1"
+    season_two = media_root / "Season 2"
+    season_one.mkdir(parents=True)
+    (season_one / f"{show_name} - S01E01.mkv").write_bytes(b"x" * 64)
+    (season_one / f"{show_name} - S01E02.mkv").write_bytes(b"x" * 64)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], media_root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    season_two.mkdir()
+    new_episode = season_two / f"{show_name} - S02E01.mkv"
+    new_episode.write_bytes(b"y" * 64)
+
+    from services import library_scan
+
+    read_paths = []
+    real_process = library_scan._process_file
+
+    def counting_process(db_, file_path, stable_key, lookup_cache):
+        read_paths.append(file_path)
+        return real_process(db_, file_path, stable_key, lookup_cache)
+
+    monkeypatch.setattr(library_scan, "_process_file", counting_process)
+
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    progress = _wait_scan(client, task["id"])
+    assert progress["status"] == "completed", progress
+    assert read_paths == [str(new_episode)], read_paths
+    assert progress["unchanged_files"] == 2
+
+
+def test_rescan_skips_a_season_folder_without_listing_it(client, tmp_path, monkeypatch):
+    """An untouched season folder is skipped from its directory mtime alone."""
+    show_name = _unique("FolderSkip")
+    media_root = tmp_path / "folder-skip"
+    season = media_root / "Season 1"
+    season.mkdir(parents=True)
+    (season / f"{show_name} - S01E01.mkv").write_bytes(b"x" * 32)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], media_root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    import os as os_module
+
+    from services import library_scan
+
+    listed = []
+    real_scandir = os_module.scandir
+
+    def counting_scandir(path="."):
+        listed.append(os_module.fspath(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(library_scan.os, "scandir", counting_scandir)
+
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    progress = _wait_scan(client, task["id"])
+    assert progress["status"] == "completed", progress
+    assert progress["unchanged_files"] == 1
+    assert str(season) not in listed, "untouched season folder was listed again"
+
+
+def test_folder_with_episodes_and_subfolders_is_never_skipped(client, tmp_path):
+    """A season with an Extras subfolder keeps counting the nested files."""
+    show_name = _unique("NestedFolder")
+    media_root = tmp_path / "nested-folder"
+    season = media_root / "Season 1"
+    extras = season / "Extras"
+    extras.mkdir(parents=True)
+    (season / f"{show_name} - S01E01.mkv").write_bytes(b"x" * 32)
+    (extras / f"{show_name} - Behind the Scenes.mkv").write_bytes(b"x" * 32)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], media_root)
+    for _ in range(2):
+        task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+        progress = _wait_scan(client, task["id"])
+        assert progress["status"] == "completed", progress
+        assert progress["total_files"] == 2, progress
+
+
+def test_in_place_change_is_skipped_until_a_full_scan(client, tmp_path, monkeypatch):
+    """Directory mtime is the fast path; a full scan is the recovery."""
+    show_name = _unique("InPlace")
+    media_root = tmp_path / "in-place"
+    season = media_root / "Season 1"
+    season.mkdir(parents=True)
+    episode = season / f"{show_name} - S01E01.mkv"
+    episode.write_bytes(b"x" * 32)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], media_root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    from services import library_scan
+
+    read_paths = []
+    real_process = library_scan._process_file
+
+    def counting_process(db_, file_path, stable_key, lookup_cache):
+        read_paths.append(file_path)
+        return real_process(db_, file_path, stable_key, lookup_cache)
+
+    monkeypatch.setattr(library_scan, "_process_file", counting_process)
+
+    # Rewriting the file changes its bytes but not the directory entry.
+    episode.write_bytes(b"y" * 64)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    progress = _wait_scan(client, task["id"])
+    assert progress["status"] == "completed", progress
+    assert progress["unchanged_files"] == 1
+    assert read_paths == []
+
+    task = client.post(
+        f"/api/v1/libraries/{library['id']}/scan", params={"full": "true"}
+    ).json()
+    progress = _wait_scan(client, task["id"])
+    assert progress["status"] == "completed", progress
+    assert read_paths == [str(episode)], "full scan did not re-read the file"
+
+
+def test_rescan_retries_show_whose_tmdb_details_never_stored(client, tmp_path, monkeypatch):
+    """A show with a TMDB id but no cached details must not stay skipped.
+
+    A failed lookup (transient network error) used to leave the show posterless
+    forever: the files were mapped, so every later scan skipped them.
+    """
+    show_name = _unique("PosterRetry")
+    media_root = tmp_path / "poster-retry"
+    media_root.mkdir()
+    episode = media_root / f"{show_name}.S01E01.mkv"
+    episode.write_bytes(b"x" * 64)
+
+    from services import library_scan
+
+    monkeypatch.setattr(library_scan.tmdb, "has_key", lambda: True)
+    monkeypatch.setattr(library_scan.tmdb, "search_tv", lambda *args, **kwargs: [])
+    monkeypatch.setattr(library_scan.tmdb, "get_tv_details", lambda *args, **kwargs: None)
+    # The keyless fallback would otherwise reach for the real TVmaze API.
+    monkeypatch.setattr(library_scan, "_lookup_tvmaze", lambda *args, **kwargs: None)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], media_root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    from database import SessionLocal
+    from models import Series
+
+    db = SessionLocal()
+    try:
+        show = db.query(Series).filter(Series.title == show_name).one()
+        show.tmdb_id = 424242
+        # A failed lookup is retried after the retry window; expire the stamp
+        # so this rescan behaves like the one a day later.
+        show.metadata_checked_at = datetime.utcnow() - timedelta(days=2)
+        db.commit()
+        assert show.poster_path is None
+    finally:
+        db.close()
+
+    read_paths = []
+    real_process = library_scan._process_file
+
+    def counting_process(db_, file_path, stable_key, lookup_cache):
+        read_paths.append(file_path)
+        return real_process(db_, file_path, stable_key, lookup_cache)
+
+    monkeypatch.setattr(library_scan, "_process_file", counting_process)
+
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    progress = _wait_scan(client, task["id"])
+    assert progress["status"] == "completed", progress
+    assert read_paths == [str(episode)], "show without stored details was skipped"
+
+
+def test_rescan_does_not_index_a_split_output_as_a_source(client, tmp_path):
+    """A part written by a split job is tracked as MediaFile, not EpisodeFile."""
+    show_name = _unique("SplitOutputScan")
+    media_root = tmp_path / "split-output-media"
+    media_root.mkdir()
+    source = media_root / f"{show_name}.S01E01E02.mkv"
+    source.write_bytes(b"x" * 64)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], media_root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    parts = [media_root / f"{show_name}.S01E01.mkv", media_root / f"{show_name}.S01E02.mkv"]
+    from database import SessionLocal
+    from models import EpisodeFile, MediaFile
+
+    db = SessionLocal()
+    try:
+        source_row = (
+            db.query(EpisodeFile).filter(EpisodeFile.file_path == str(source)).one()
+        )
+        for part in parts:
+            part.write_bytes(b"y" * 32)
+            db.add(
+                MediaFile(
+                    episode_file_id=source_row.id,
+                    final_path=str(part),
+                    file_size=32,
+                    duration_seconds=700.0,
+                )
+            )
+        db.commit()
+    finally:
+        db.close()
+
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    db = SessionLocal()
+    try:
+        indexed = (
+            db.query(EpisodeFile)
+            .filter(EpisodeFile.file_path.in_([str(part) for part in parts]))
+            .count()
+        )
+    finally:
+        db.close()
+    assert indexed == 0, "split outputs were indexed as source files"
+
+    show = client.get(f"/api/v1/shows?library_id={library['id']}").json()[0]
+    detail = client.get(f"/api/v1/shows/{show['id']}").json()
+    episode = detail["seasons"][0]["episodes"][0]
+    assert [file["file_path"] for file in episode["files"]] == [str(source)]
+    assert len(episode["split_outputs"]) == 1
 
 
 def test_two_phase_hide_sync_and_approval(client, tmp_path):
@@ -595,7 +838,9 @@ def test_scan_applies_show_metadata_before_the_walk_ends(client, tmp_path, monke
         ],
     }
     monkeypatch.setattr(
-        library_scan, "_lookup_tmdb", lambda title, year: (tmdb_id, details)
+        library_scan,
+        "_lookup_tmdb",
+        lambda title, year, season_numbers=None: (tmdb_id, details),
     )
 
     progress_at_apply = []
@@ -1018,3 +1263,349 @@ def test_ensure_schema_backfills_old_database(tmp_path, monkeypatch):
     finally:
         conn.close()
     old_engine.dispose()
+
+
+def test_title_normalization_drops_punctuation_and_country_markers():
+    from services.library_scan import normalize_title
+
+    assert normalize_title("Grey's Anatomy") == normalize_title("Greys Anatomy")
+    assert normalize_title("Schitt's Creek") == normalize_title("Schitts Creek")
+    assert normalize_title("Law & Order") == normalize_title("Law and Order")
+    assert normalize_title("Shōgun") == "shogun"
+    assert normalize_title("Euphoria (US)") == "euphoria"
+    # A trailing word must not be mistaken for a country marker.
+    assert normalize_title("The Last of Us") == "the last of us"
+
+
+def test_a_title_that_is_only_a_year_is_not_used_as_a_year_filter():
+    from services.library_scan import _title_and_year
+
+    # "1923" is the show's name; filtering on first_air_date_year found nothing.
+    assert _title_and_year("1923 - S01E01 - 1923.mkv", "1923") == ("1923", None)
+    assert _title_and_year("The Show.2022.S01E01.mkv", "The Show 2022") == (
+        "The Show",
+        2022,
+    )
+
+
+def test_unique_containment_resolves_a_longer_provider_title():
+    from services.library_scan import _pick_result
+
+    results = [
+        {
+            "id": 7,
+            "name": "Frank Herbert's Children of Dune",
+            "first_air_date": "2003-03-16",
+        }
+    ]
+    assert _pick_result(results, "Children of Dune", None) == 7
+
+    # Two shows containing the wanted title stay ambiguous: never guess.
+    ambiguous = [
+        {"id": 1, "name": "Children of Dune: Part One"},
+        {"id": 2, "name": "Children of Dune: Part Two"},
+    ]
+    assert _pick_result(ambiguous, "Children of Dune", None) is None
+
+
+def test_tvmaze_parser_strips_html_and_picks_exact_titles():
+    from services import tvmaze
+
+    parsed = tvmaze.parse_show(
+        {
+            "id": 42,
+            "name": "The Backrooms",
+            "premiered": "2022-06-01",
+            "summary": "<p>Explore the <b>endless</b> rooms.</p>",
+            "image": {"original": "https://static.tvmaze.com/backrooms.jpg"},
+            "rating": {"average": 6.5},
+        }
+    )
+    assert parsed["tvmaze_id"] == 42
+    assert parsed["year"] == 2022
+    assert parsed["overview"] == "Explore the endless rooms."
+    assert parsed["poster_url"] == "https://static.tvmaze.com/backrooms.jpg"
+
+    exact = tvmaze.pick_show(
+        [{"id": 42, "name": "The Backrooms"}], "The Backrooms", 2022
+    )
+    assert exact and exact["tvmaze_id"] == 42
+    assert tvmaze.pick_show([{"id": 1, "name": "Other"}], "The Backrooms") is None
+
+
+def test_scan_falls_back_to_tvmaze_when_tmdb_finds_nothing(client, tmp_path, monkeypatch):
+    from database import SessionLocal
+    from models import Series
+    from services import library_scan
+
+    show_name = _unique("BackroomsFallback")
+    root = tmp_path / "fallback-media"
+    root.mkdir()
+    (root / f"{show_name}.S01E01.mkv").write_bytes(b"x" * 64)
+
+    monkeypatch.setattr(library_scan.tmdb, "has_key", lambda: True)
+    monkeypatch.setattr(library_scan, "_lookup_tmdb", lambda *a, **k: (None, None))
+    monkeypatch.setattr(
+        library_scan,
+        "_lookup_tvmaze",
+        lambda title, year: {
+            "tvmaze_id": 4242,
+            "title": show_name,
+            "year": 2022,
+            "first_air_date": "2022-06-01",
+            "overview": "Explore the endless rooms.",
+            "poster_url": "https://static.tvmaze.com/backrooms.jpg",
+            "vote_average": 6.5,
+        },
+    )
+
+    library = _create_library(client)
+    _add_root(client, library["id"], root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    db = SessionLocal()
+    try:
+        series = db.query(Series).filter(Series.title == show_name).one()
+        assert series.tvmaze_id == 4242
+        assert series.tmdb_id is None
+        assert series.metadata_source == "tvmaze"
+        assert series.poster_url == "https://static.tvmaze.com/backrooms.jpg"
+        assert series.overview == "Explore the endless rooms."
+    finally:
+        db.close()
+
+    shows = client.get(f"/api/v1/shows?library_id={library['id']}").json()
+    listed = next(show for show in shows if show["title"] == show_name)
+    assert listed["poster_url"] == "https://static.tvmaze.com/backrooms.jpg"
+    assert listed["metadata_source"] == "tvmaze"
+
+
+def test_unmatched_show_is_not_relooked_up_until_the_retry_window(
+    client, tmp_path, monkeypatch
+):
+    from services import library_scan
+
+    show_name = _unique("NoMetaRetry")
+    root = tmp_path / "no-meta-retry"
+    root.mkdir()
+    (root / f"{show_name}.S01E01.mkv").write_bytes(b"x" * 64)
+
+    monkeypatch.setattr(library_scan.tmdb, "has_key", lambda: True)
+    monkeypatch.setattr(library_scan, "_lookup_tmdb", lambda *a, **k: (None, None))
+    monkeypatch.setattr(library_scan, "_lookup_tvmaze", lambda title, year: None)
+
+    lookups = []
+    real_lookup = library_scan._lookup_series
+
+    def counting_lookup(title, year, season_numbers=None):
+        lookups.append(title)
+        return real_lookup(title, year, season_numbers)
+
+    monkeypatch.setattr(library_scan, "_lookup_series", counting_lookup)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], root)
+
+    first = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, first["id"])["status"] == "completed"
+    assert len(lookups) == 1
+
+    second = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, second["id"])["status"] == "completed"
+    assert len(lookups) == 1, "failed lookup was retried before the retry window"
+
+    third = client.post(f"/api/v1/libraries/{library['id']}/scan?full=true").json()
+    assert _wait_scan(client, third["id"])["status"] == "completed"
+    assert len(lookups) == 2, "a full scan must retry the failed lookup"
+
+
+def test_manual_metadata_match_attaches_and_clears(client, tmp_path, monkeypatch):
+    from database import SessionLocal
+    from models import Series
+    from services import tvmaze
+
+    show_name = _unique("ManualMatch")
+    root = tmp_path / "manual-match"
+    root.mkdir()
+    (root / f"{show_name}.S01E01.mkv").write_bytes(b"x" * 64)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    db = SessionLocal()
+    try:
+        show_id = db.query(Series.id).filter(Series.title == show_name).scalar()
+    finally:
+        db.close()
+
+    payload = {
+        "id": 77,
+        "name": "Fushigi Yuugi",
+        "premiered": "1995-04-06",
+        "image": {"original": "https://static.tvmaze.com/fushigi.jpg"},
+        "summary": "<p>A girl is pulled into a book.</p>",
+    }
+    monkeypatch.setattr(tvmaze, "search_shows", lambda query: [payload])
+    monkeypatch.setattr(tvmaze, "get_show", lambda show_id_: payload)
+
+    found = client.get(f"/api/v1/shows/{show_id}/metadata/search?query=Fushigi")
+    assert found.status_code == 200, found.text
+    candidates = found.json()["results"]
+    assert [(row["provider"], row["id"]) for row in candidates] == [("tvmaze", 77)]
+
+    attached = client.put(
+        f"/api/v1/shows/{show_id}/metadata", json={"provider": "tvmaze", "id": 77}
+    )
+    assert attached.status_code == 200, attached.text
+    body = attached.json()
+    assert body["metadata_source"] == "tvmaze"
+    assert body["tvmaze_id"] == 77
+    assert body["poster_url"] == "https://static.tvmaze.com/fushigi.jpg"
+    assert body["overview"] == "A girl is pulled into a book."
+
+    cleared = client.put(f"/api/v1/shows/{show_id}/metadata", json={"provider": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["metadata_source"] is None
+    assert cleared.json()["poster_url"] is None
+
+
+def test_leading_article_matches_without_guessing():
+    from services import tvmaze
+    from services.library_scan import _pick_result
+
+    tmdb_results = [
+        {"id": 11, "name": "The Backrooms"},
+        {"id": 12, "name": "Into the Backrooms"},
+    ]
+    assert _pick_result(tmdb_results, "Backrooms", None) == 11
+
+    tvmaze_results = [
+        {"id": 1, "name": "The Backrooms"},
+        {"id": 2, "name": "Into the Backrooms"},
+    ]
+    picked = tvmaze.pick_show(tvmaze_results, "Backrooms")
+    assert picked and picked["tvmaze_id"] == 1
+
+    # Two different article variants remain ambiguous.
+    assert (
+        _pick_result(
+            [{"id": 1, "name": "The Show"}, {"id": 2, "name": "A Show"}], "Show", None
+        )
+        is None
+    )
+
+
+def test_details_apply_to_every_series_row_sharing_a_tmdb_id(client):
+    from database import SessionLocal
+    from models import Series, TmdbRaw
+    from services.tmdb_cache import store_tv_details
+
+    db = SessionLocal()
+    try:
+        first = Series(title=_unique("DupShowA"), tmdb_id=990001)
+        second = Series(title=_unique("DupShowB"), tmdb_id=990001)
+        db.add_all([first, second])
+        db.commit()
+        first_id, second_id = first.id, second.id
+    finally:
+        db.close()
+
+    raw = {
+        "id": 990001,
+        "name": "Dup Show",
+        "overview": "Two rows, one show.",
+        "poster_path": "/dup.jpg",
+        "first_air_date": "2023-01-01",
+    }
+    db = SessionLocal()
+    try:
+        store_tv_details(db, 990001, raw)
+    finally:
+        db.close()
+
+    db = SessionLocal()
+    try:
+        for show_id in (first_id, second_id):
+            row = db.get(Series, show_id)
+            assert row.poster_path == "/dup.jpg", row.title
+            assert row.overview == "Two rows, one show."
+            assert row.metadata_source == "tmdb"
+        db.query(Series).filter(Series.id.in_([first_id, second_id])).delete(
+            synchronize_session=False
+        )
+        db.query(TmdbRaw).filter(TmdbRaw.key == "tv:990001").delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_duplicate_series_with_one_tmdb_id_are_merged(client):
+    from database import SessionLocal
+    from models import Episode, EpisodeFile, Season, Series
+    from services.library_scan import merge_duplicate_series
+
+    db = SessionLocal()
+    try:
+        keep = Series(title=_unique("MergeKeep"), tmdb_id=990002)
+        duplicate = Series(
+            title=_unique("MergeDup"), tmdb_id=990002, overview="From TMDB"
+        )
+        db.add_all([keep, duplicate])
+        db.flush()
+        season_one = Season(series_id=keep.id, season_number=1)
+        season_two = Season(series_id=duplicate.id, season_number=2)
+        db.add_all([season_one, season_two])
+        db.flush()
+        episode_two = Episode(season_id=season_two.id, episode_number=1)
+        db.add(episode_two)
+        db.flush()
+        episode_file = EpisodeFile(
+            file_path=f"/tmp/{keep.id}-merge-s02e01.mkv", episode_id=episode_two.id
+        )
+        db.add(episode_file)
+        db.commit()
+        keep_id, duplicate_id, file_id = keep.id, duplicate.id, episode_file.id
+    finally:
+        db.close()
+
+    db = SessionLocal()
+    try:
+        assert merge_duplicate_series(db) >= 1
+        assert db.get(Series, duplicate_id) is None
+        kept = db.get(Series, keep_id)
+        assert kept.overview == "From TMDB"
+        moved = db.get(EpisodeFile, file_id)
+        assert moved is not None
+        assert moved.episode.season.series_id == keep_id
+        assert moved.episode.season.season_number == 2
+
+        episode_id = moved.episode_id
+        db.delete(moved)
+        db.flush()
+        db.query(Episode).filter(Episode.id == episode_id).delete()
+        db.query(Season).filter(Season.series_id == keep_id).delete()
+        db.query(Series).filter(Series.id == keep_id).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_show_list_reports_a_season_count(client, tmp_path):
+    show_name = _unique("SeasonCount")
+    root = tmp_path / "season-count"
+    for season in (1, 2):
+        folder = root / show_name / f"Season 0{season}"
+        folder.mkdir(parents=True)
+        (folder / f"{show_name} - S0{season}E01.mkv").write_bytes(b"x" * 64)
+
+    library = _create_library(client)
+    _add_root(client, library["id"], root)
+    task = client.post(f"/api/v1/libraries/{library['id']}/scan").json()
+    assert _wait_scan(client, task["id"])["status"] == "completed"
+
+    shows = client.get(f"/api/v1/shows?library_id={library['id']}").json()
+    listed = next(show for show in shows if show["title"] == show_name)
+    assert listed["season_count"] == 2

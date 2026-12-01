@@ -87,6 +87,7 @@ export default function EpisodeReview() {
   const [reloadKey, setReloadKey] = useState(0);
   const [history, setHistory] = useState<BackendJob[]>([]);
   const searchKeyRef = useRef('');
+  const loadedFileKeyRef = useRef('');
 
   useEffect(() => {
     const key = episodeId ?? ''
@@ -141,16 +142,22 @@ export default function EpisodeReview() {
 
   useEffect(() => {
     let cancelled = false
-    setJob(null)
-    setFrames([])
-    setOutputs([])
-    setSplitPoints([])
-    setSelected(0)
-    setActionError('')
-    setChildJob(null)
-    setResplitNotice('')
-    setMergeNotice('')
-    setHistory([])
+    // Only clear the shell when the file changes; a reload after analysis
+    // finishes should refresh in place instead of flashing an empty page.
+    const isNewFile = loadedFileKeyRef.current !== jobLookupKey
+    loadedFileKeyRef.current = jobLookupKey
+    if (isNewFile) {
+      setJob(null)
+      setFrames([])
+      setOutputs([])
+      setSplitPoints([])
+      setSelected(0)
+      setActionError('')
+      setChildJob(null)
+      setResplitNotice('')
+      setMergeNotice('')
+      setHistory([])
+    }
     const files = activeGroup?.files ?? found?.episode.files ?? []
     const paths = new Set(files.map((file) => file.filePath))
     const names = new Set(files.map((file) => baseName(file.filePath)))
@@ -221,6 +228,22 @@ export default function EpisodeReview() {
       cancelled = true
     }
   }, [jobLookupKey, reloadKey])
+
+
+  // A job queued elsewhere (or left analyzing from an earlier visit) is
+  // analyzed in the background; follow it so the page updates by itself when
+  // the analysis finishes instead of sitting on a stale empty review.
+  useEffect(() => {
+    if (!job || (job.status !== 'pending' && job.status !== 'analyzing')) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      if (!cancelled) setReloadKey((value) => value + 1)
+    }, 4000)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [job])
 
   // A re-split runs in the background; follow the child until it leaves the
   // processing states, then reload the queue and the review shell for it.
@@ -336,6 +359,12 @@ export default function EpisodeReview() {
       ? `${selectedFrame.timestamp - centerTime >= 0 ? '+' : ''}${(selectedFrame.timestamp - centerTime).toFixed(1)}s`
       : ''
   const canReview = job?.status === 'awaiting_review'
+  const hasSplitPoint = Boolean(
+    selectedFrame ||
+      splitPoints.length > 0 ||
+      typeof job?.selected_point === 'number',
+  )
+  const canApprove = canReview && hasSplitPoint
   // A queued review is analyzed in the background; make that visible where
   // the frames will appear instead of leaving an empty frame box.
   const analyzingJob = Boolean(
@@ -742,11 +771,13 @@ export default function EpisodeReview() {
               className="primary"
               type="button"
               onClick={handleApprove}
-              disabled={busy || !canReview}
+              disabled={busy || !canApprove}
               title={
-                canReview
+                canApprove
                   ? 'Split the file at the selected frame and publish both parts into the library.'
-                  : 'Approve Split needs a linked job awaiting review.'
+                  : canReview
+                    ? 'Approve Split needs a detected or selected split point.'
+                    : 'Approve Split needs a linked job awaiting review.'
               }
             >
               <Icon name="check" size={13} /> Approve Split
@@ -806,9 +837,11 @@ export default function EpisodeReview() {
           <p className="muted tiny">
             {alreadyReviewed
               ? 'Episode reviewed. Clear Review to change it.'
-              : canReview
+              : canApprove
                 ? 'Approve Split cuts at the selected frame and publishes both parts; Reject Split keeps the file whole.'
-                : 'Approve and Reject need a split job awaiting review.'}
+                : canReview
+                  ? 'No split point was detected. Enter a manual time below, or Reject Split to keep the file whole.'
+                  : 'Approve and Reject need a split job awaiting review.'}
           </p>
 
           <div className={job ? '' : 'review-disabled'}>
@@ -820,7 +853,12 @@ export default function EpisodeReview() {
               />
             ) : (
               <div className="review-notice" role="status">
-                <Icon name="candidate" size={14} /> No frames extracted for this job yet
+                <Icon name="candidate" size={14} />
+                {analyzingJob
+                  ? 'Frames appear once the analysis finishes.'
+                  : canReview
+                    ? 'No split point was detected for this file. Enter a manual time below.'
+                    : 'No frames extracted for this job yet.'}
               </div>
             )}
 
@@ -831,9 +869,13 @@ export default function EpisodeReview() {
                 ) : analyzingJob ? null : (
                   <>
                     <Icon name="candidate" size={34} color="#4caf50" />
-                    <strong>Selected frame</strong>
+                    <strong>{frames.length ? 'Selected frame' : 'No split point detected'}</strong>
                     <span className="muted tiny">
-                      {frames.length ? 'No frame image' : 'No frames for this job'}
+                      {frames.length
+                        ? 'No frame image'
+                        : canReview
+                          ? 'Enter a manual time in seconds to split this file.'
+                          : 'No frames for this job'}
                     </span>
                   </>
                 )}

@@ -30,6 +30,7 @@ export interface BackendLibraryScan {
   total_files: number
   processed_files: number
   skipped_files?: number
+  unchanged_files?: number
   current_file?: string | null
   error_message?: string | null
 }
@@ -41,7 +42,11 @@ export interface BackendSyncResult {
 
 export interface BackendShow extends RuntimeThresholdFields {
   id: number
+  season_count?: number
   tmdb_id?: number | null
+  tvmaze_id?: number | null
+  metadata_source?: 'tmdb' | 'tvmaze' | null
+  poster_url?: string | null
   title?: string | null
   overview?: string | null
   poster_path?: string | null
@@ -187,6 +192,20 @@ export interface BackendShowDetail extends BackendShow {
   seasons: BackendSeason[]
 }
 
+export interface BackendMetadataCandidate {
+  provider: 'tmdb' | 'tvmaze'
+  id: number
+  title: string
+  year?: number | null
+  poster_url?: string | null
+  overview?: string | null
+}
+
+export interface BackendMetadataSearch {
+  query: string
+  results: BackendMetadataCandidate[]
+}
+
 export interface BackendShowAction {
   id: number
   candidate_state: CandidateState
@@ -222,6 +241,12 @@ export interface SplitOutput {
 
 export interface QueueReviewOut {
   queued: number
+  skipped: number
+  job_ids: number[]
+}
+
+export interface BatchOut {
+  updated: number
   skipped: number
   job_ids: number[]
 }
@@ -281,7 +306,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export const api = {
   // Queue
   getQueue: (status?: string) => {
-    const qs = status ? `?status=${status}` : ''
+    // "all" is a UI filter, not a job status; omitting the query keeps every row.
+    const qs = status && status !== 'all' ? `?status=${status}` : ''
     return request<any[]>(`/queue${qs}`)
   },
   getJob: (id: number) => request<any>(`/queue/${id}`),
@@ -313,6 +339,21 @@ export const api = {
     request<QueueReviewOut>('/queue/review', {
       method: 'POST',
       body: JSON.stringify({ scope, id }),
+    }),
+  queueReviewJobsBatch: (episodeIds: number[]) =>
+    request<QueueReviewOut>('/queue/review-batch', {
+      method: 'POST',
+      body: JSON.stringify({ episode_ids: episodeIds }),
+    }),
+  batchApproveJobs: (jobIds: number[]) =>
+    request<BatchOut>('/queue/batch/approve', {
+      method: 'POST',
+      body: JSON.stringify({ job_ids: jobIds }),
+    }),
+  batchCancelJobs: (jobIds: number[]) =>
+    request<BatchOut>('/queue/batch/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ job_ids: jobIds }),
     }),
   startScan: () => request<any>(`/queue/scan`, { method: 'POST' }),
   getScan: (id: number) => request<any>(`/queue/scans/${id}`),
@@ -439,6 +480,11 @@ export const api = {
     request<EpisodeReviewOut>(`/episodes/${episodeId}/approve-as-is`, {
       method: 'POST',
     }),
+  batchApproveEpisodesAsIs: (episodeIds: number[]) =>
+    request<BatchOut>('/episodes/batch/approve-as-is', {
+      method: 'POST',
+      body: JSON.stringify({ episode_ids: episodeIds }),
+    }),
   overrideEpisode: (episodeId: number, selectedTime: number) =>
     request<EpisodeReviewOut>(`/episodes/${episodeId}/override`, {
       method: 'POST',
@@ -460,6 +506,18 @@ export const api = {
     return request<BackendShow[]>(`/shows${qs}`)
   },
   getShow: (showId: number) => request<BackendShowDetail>(`/shows/${showId}`),
+  searchShowMetadata: (showId: number, query: string) =>
+    request<BackendMetadataSearch>(
+      `/shows/${showId}/metadata/search?query=${encodeURIComponent(query)}`,
+    ),
+  setShowMetadata: (
+    showId: number,
+    body: { provider: 'tmdb' | 'tvmaze' | null; id?: number | null },
+  ) =>
+    request<BackendShowDetail>(`/shows/${showId}/metadata`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
   getShowProfile: (showId: number) =>
     request<BackendShowProfile>(`/shows/${showId}/profile`),
   updateShowProfile: (

@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { api, type BackendJob, type BackendShowProfile } from '../api/client';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+  api,
+  type BackendJob,
+  type BackendMetadataCandidate,
+  type BackendShowProfile,
+} from '../api/client';
 import Icon from '../components/atoms/Icon';
 import EpisodeRow from '../components/molecules/EpisodeRow';
 import SeasonTabs from '../components/molecules/SeasonTabs';
@@ -19,6 +24,7 @@ function settingNumber(value: unknown, fallback: number): number {
 export default function ShowDetail() {
   const { showId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     getShow,
     loadShow,
@@ -49,12 +55,27 @@ export default function ShowDetail() {
   const [analysisJobs, setAnalysisJobs] = useState<{ id: number; status: string }[]>([]);
   const [posterFailed, setPosterFailed] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
+  // Manual re-match: the library grid opens this with ?match=1 when a show
+  // has no poster, so the escape hatch is one click away.
+  const [matchOpen, setMatchOpen] = useState(
+    () => new URLSearchParams(location.search).get('match') === '1',
+  );
+  const [matchQuery, setMatchQuery] = useState('');
+  const [matchResults, setMatchResults] = useState<BackendMetadataCandidate[] | null>(null);
+  const [matchBusy, setMatchBusy] = useState(false);
+  const [matchError, setMatchError] = useState('');
   const poster = posterUrl(detail?.posterPath ?? null, 'w342');
   const backdrop = backdropFailed ? null : posterUrl(detail?.backdropPath ?? null, 'w1280');
 
   useEffect(() => {
     setPosterFailed(false)
   }, [detail?.posterPath])
+
+  // The library card's search icon links here with ?match=1; keep the picker
+  // open even when this page is already mounted for the same show.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('match') === '1') setMatchOpen(true)
+  }, [location.search])
 
   useEffect(() => {
     setBackdropFailed(false)
@@ -268,6 +289,45 @@ export default function ShowDetail() {
     }
   }
 
+  const handleMatchSearch = async () => {
+    if (!detail || matchBusy) return
+    setMatchBusy(true)
+    setMatchError('')
+    try {
+      const result = await api.searchShowMetadata(
+        Number(detail.id),
+        matchQuery.trim() || detail.title,
+      )
+      setMatchResults(result.results)
+      if (result.results.length === 0) {
+        setMatchError(`No matches for “${result.query}”. Try the provider's spelling of the title.`)
+      }
+    } catch (err) {
+      setMatchError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setMatchBusy(false)
+    }
+  }
+
+  const applyMatch = async (
+    body: { provider: 'tmdb' | 'tvmaze' | null; id?: number | null },
+  ) => {
+    if (!detail || matchBusy) return
+    setMatchBusy(true)
+    setMatchError('')
+    try {
+      await api.setShowMetadata(Number(detail.id), body)
+      const refreshed = await loadShow(detail.id, true)
+      if (refreshed) setDetail(refreshed)
+      setMatchOpen(false)
+      setMatchResults(null)
+    } catch (err) {
+      setMatchError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setMatchBusy(false)
+    }
+  }
+
   const handleProbe = async (id: number) => {
     if (!selectedLibraryId) {
       setScanError('No library selected')
@@ -426,6 +486,22 @@ export default function ShowDetail() {
           <p className="detail-overview">{detail.overview || 'No overview available.'}</p>
           <div className="detail-actions">
             <span className={`candidate-chip ${candidateClass}`}>{candidateLabel}</span>
+            {detail.metadataSource && (
+              <span
+                className="status-chip muted-chip"
+                title={`Metadata source: ${detail.metadataSource}`}
+              >
+                {detail.metadataSource === 'tvmaze' ? 'TVmaze' : 'TMDB'}
+              </span>
+            )}
+            <button
+              className="ghost"
+              type="button"
+              title="Search TMDB and TVmaze and pick the right show by hand"
+              onClick={() => setMatchOpen((open) => !open)}
+            >
+              <Icon name="search" size={12} /> Match metadata
+            </button>
             {detail.pendingHide && <span className="status-chip warning">Hide pending</span>}
             {detail.hidden && <span className="status-chip muted-chip">Hidden</span>}
             {detail.approved && <span className="status-chip approved-chip">Approved</span>}
@@ -507,6 +583,90 @@ export default function ShowDetail() {
         </div>
         </header>
       </div>
+
+      {matchOpen && (
+        <section className="panel match-panel">
+          <div className="panel-header">
+            <h3>Match metadata</h3>
+            <button className="text-button" type="button" onClick={() => setMatchOpen(false)}>
+              <Icon name="close" size={12} /> Close
+            </button>
+          </div>
+          <p className="muted tiny">
+            Searches TMDB, then TVmaze. Picking a result replaces this show&apos;s poster and
+            overview; only metadata changes, never the files or episode numbering.
+          </p>
+          <div className="match-search">
+            <input
+              value={matchQuery}
+              placeholder={detail.title}
+              onChange={(event) => setMatchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void handleMatchSearch()
+              }}
+              aria-label="Metadata search title"
+            />
+            <button
+              className="ghost"
+              type="button"
+              disabled={matchBusy}
+              onClick={() => void handleMatchSearch()}
+            >
+              <Icon name="search" size={12} /> {matchBusy ? 'Searching…' : 'Search'}
+            </button>
+          </div>
+          {matchError && (
+            <div className="error-banner" role="alert">
+              <Icon name="close" size={13} /> {matchError}
+            </div>
+          )}
+          {matchResults && matchResults.length > 0 && (
+            <div className="match-results">
+              {matchResults.map((candidate) => (
+                <div key={`${candidate.provider}-${candidate.id}`} className="match-result">
+                  <div className="match-poster">
+                    {candidate.poster_url ? (
+                      <img src={candidate.poster_url} alt="" loading="lazy" />
+                    ) : (
+                      <span className="poster-fallback">{candidate.provider.toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="match-copy">
+                    <strong>{candidate.title}</strong>
+                    <span className="tiny muted">
+                      {candidate.provider === 'tvmaze' ? 'TVmaze' : 'TMDB'} ·{' '}
+                      {candidate.year ?? 'Unknown year'}
+                    </span>
+                    {candidate.overview && (
+                      <p className="tiny muted match-overview">{candidate.overview}</p>
+                    )}
+                  </div>
+                  <button
+                    className="primary"
+                    type="button"
+                    disabled={matchBusy}
+                    onClick={() =>
+                      void applyMatch({ provider: candidate.provider, id: candidate.id })
+                    }
+                  >
+                    Use this
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {(detail.overview || detail.posterPath) && (
+            <button
+              className="text-button"
+              type="button"
+              disabled={matchBusy}
+              onClick={() => void applyMatch({ provider: null })}
+            >
+              <Icon name="close" size={12} /> Clear stored metadata
+            </button>
+          )}
+        </section>
+      )}
 
       <SeasonTabs
         seasons={detail.seasons}

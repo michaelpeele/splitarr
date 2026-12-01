@@ -21,15 +21,23 @@ VIDEO_EXTENSIONS = {'.mkv', '.mp4', '.avi', '.mov', '.wmv', '.flv', '.webm', '.t
 logger = logging.getLogger("splitarr.scanner")
 
 
-def _resume_job_analysis(job_id: int) -> None:
-    """Re-run one analysis in a fresh session after a process restart."""
+def _resume_job_analyses(job_ids: list[int]) -> None:
+    """Re-run interrupted analyses in one fresh session, one at a time.
+
+    A queue can hold dozens of pending jobs. Starting a thread per job on
+    restart ran that many ffmpeg blackdetect passes against the library at
+    once, so a single worker drains them in order instead.
+    """
     db = SessionLocal()
     try:
-        job = db.get(SplitJob, job_id)
-        if job is not None and job.status in ("pending", "analyzing"):
-            run_analysis(job, db)
-    except Exception:
-        logger.exception("Could not resume analysis for job %s", job_id)
+        for job_id in job_ids:
+            job = db.get(SplitJob, job_id)
+            if job is None or job.status not in ("pending", "analyzing"):
+                continue
+            try:
+                run_analysis(job, db)
+            except Exception:
+                logger.exception("Could not resume analysis for job %s", job_id)
     finally:
         db.close()
 
@@ -53,11 +61,11 @@ def resume_interrupted_analyses() -> int:
     finally:
         db.close()
 
-    for job_id in job_ids:
+    if job_ids:
         threading.Thread(
-            target=_resume_job_analysis,
-            args=(job_id,),
-            name=f"resume-analysis-{job_id}",
+            target=_resume_job_analyses,
+            args=(job_ids,),
+            name="resume-analyses",
             daemon=True,
         ).start()
     return len(job_ids)

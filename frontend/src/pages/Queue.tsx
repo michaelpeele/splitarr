@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type FlaggedEpisode } from '../api/client'
 import Icon from '../components/atoms/Icon'
@@ -25,6 +25,17 @@ function episodeCode(episode: FlaggedEpisode): string {
   return `S${String(season).padStart(2, '0')}E${String(number).padStart(2, '0')}`
 }
 
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function toggleId(current: Set<number>, id: number): Set<number> {
+  const next = new Set(current)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  return next
+}
+
 export default function Queue() {
   const { jobs, filter, setFilter, loadJobs } = useQueue()
   const [selectedJob, setSelectedJob] = useState<any>(null)
@@ -33,24 +44,25 @@ export default function Queue() {
   // Split jobs are the default view; the flagged list and the job being
   // reviewed live in their own tabs instead of stacking down the page.
   const [tab, setTab] = useState<ReviewTab>('jobs')
+  const [selectedJobs, setSelectedJobs] = useState<Set<number>>(new Set())
+  const [selectedFlagged, setSelectedFlagged] = useState<Set<number>>(new Set())
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchNotice, setBatchNotice] = useState('')
+  const [batchError, setBatchError] = useState('')
 
-  useEffect(() => {
-    let cancelled = false
-    api
-      .getFlaggedEpisodes()
-      .then((rows) => {
-        if (cancelled) return
-        setFlagged(rows)
-        setFlaggedError('')
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        setFlaggedError(err instanceof Error ? err.message : String(err))
-      })
-    return () => {
-      cancelled = true
+  const loadFlagged = useCallback(async () => {
+    try {
+      const rows = await api.getFlaggedEpisodes()
+      setFlagged(rows)
+      setFlaggedError('')
+    } catch (err) {
+      setFlaggedError(errorMessage(err))
     }
   }, [])
+
+  useEffect(() => {
+    void loadFlagged()
+  }, [loadFlagged])
 
   const handleApproved = () => {
     setSelectedJob(null)
@@ -65,6 +77,118 @@ export default function Queue() {
   const openReview = (job: any) => {
     setSelectedJob(job)
     setTab('review')
+  }
+
+  const visibleJobIds = jobs.map((job) => job.id)
+  const allJobsSelected =
+    visibleJobIds.length > 0 && visibleJobIds.every((id) => selectedJobs.has(id))
+  const selectedJobCount = visibleJobIds.filter((id) => selectedJobs.has(id)).length
+  const allFlaggedSelected =
+    flagged.length > 0 && flagged.every((episode) => selectedFlagged.has(episode.id))
+  const selectedFlaggedCount = flagged.filter((episode) =>
+    selectedFlagged.has(episode.id),
+  ).length
+
+  const toggleAllJobs = () => {
+    setSelectedJobs(allJobsSelected ? new Set() : new Set(visibleJobIds))
+  }
+
+  const toggleAllFlagged = () => {
+    setSelectedFlagged(
+      allFlaggedSelected ? new Set() : new Set(flagged.map((episode) => episode.id)),
+    )
+  }
+
+  const runBatch = async (
+    action: () => Promise<{ updated?: number; queued?: number; skipped: number }>,
+    success: (result: { updated?: number; queued?: number; skipped: number }) => string,
+    after?: () => Promise<void> | void,
+  ) => {
+    if (batchBusy) return
+    setBatchBusy(true)
+    setBatchError('')
+    setBatchNotice('')
+    try {
+      const result = await action()
+      setBatchNotice(success(result))
+      await after?.()
+    } catch (err) {
+      setBatchError(errorMessage(err))
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  const handleBatchApproveJobs = () => {
+    const ids = visibleJobIds.filter((id) => selectedJobs.has(id))
+    if (ids.length === 0) return
+    void runBatch(
+      () => api.batchApproveJobs(ids),
+      (result) =>
+        `Queued splits for ${result.updated} job${result.updated === 1 ? '' : 's'}${
+          result.skipped ? ` · ${result.skipped} skipped` : ''
+        }. Each uses its detected split point.`,
+      async () => {
+        setSelectedJobs(new Set())
+        await loadJobs()
+      },
+    )
+  }
+
+  const handleBatchCancelJobs = () => {
+    const ids = visibleJobIds.filter((id) => selectedJobs.has(id))
+    if (ids.length === 0) return
+    void runBatch(
+      () => api.batchCancelJobs(ids),
+      (result) =>
+        `Cancelled ${result.updated} job${result.updated === 1 ? '' : 's'}${
+          result.skipped ? ` · ${result.skipped} already processed` : ''
+        }.`,
+      async () => {
+        setSelectedJobs(new Set())
+        await loadJobs()
+      },
+    )
+  }
+
+  const handleBatchQueueFlagged = () => {
+    const ids = flagged
+      .filter((episode) => selectedFlagged.has(episode.id))
+      .map((episode) => episode.id)
+    if (ids.length === 0) return
+    void runBatch(
+      () => api.queueReviewJobsBatch(ids),
+      (result) => {
+        const queued = result.queued ?? 0
+        return queued > 0
+          ? `Queued ${queued} review job${queued === 1 ? '' : 's'}${
+              result.skipped ? ` · ${result.skipped} skipped` : ''
+            }. Analysis runs in the background.`
+          : 'Nothing new to queue for the selected episodes.'
+      },
+      async () => {
+        setSelectedFlagged(new Set())
+        await Promise.all([loadFlagged(), loadJobs()])
+      },
+    )
+  }
+
+  const handleBatchKeepFlagged = () => {
+    const ids = flagged
+      .filter((episode) => selectedFlagged.has(episode.id))
+      .map((episode) => episode.id)
+    if (ids.length === 0) return
+    void runBatch(
+      () => api.batchApproveEpisodesAsIs(ids),
+      (result) =>
+        `Kept ${result.updated} episode${result.updated === 1 ? '' : 's'} as one file${
+          result.skipped ? ` · ${result.skipped} not found` : ''
+        }.`,
+      async () => {
+        setSelectedFlagged(new Set())
+        await loadFlagged()
+      },
+    )
   }
 
   const tabs: { id: ReviewTab; label: string }[] = [
@@ -105,6 +229,17 @@ export default function Queue() {
         ))}
       </div>
 
+      {batchError && (
+        <div className="error-banner" role="alert">
+          <Icon name="close" size={13} /> {batchError}
+        </div>
+      )}
+      {batchNotice && (
+        <div className="notice-banner" role="status">
+          <Icon name="check" size={13} /> {batchNotice}
+        </div>
+      )}
+
       {tab === 'jobs' && (
         <section
           className="queue-section"
@@ -117,13 +252,50 @@ export default function Queue() {
             <FilterTabs options={filterOptions} value={filter} onChange={setFilter} />
           </div>
 
+          {jobs.length > 0 && (
+            <div className="batch-bar">
+              <span className="batch-count">
+                {selectedJobCount} selected
+              </span>
+              <button
+                className="ghost"
+                type="button"
+                disabled={batchBusy || selectedJobCount === 0}
+                onClick={handleBatchApproveJobs}
+                title="Approve every selected job that is awaiting review, at its detected point"
+              >
+                <Icon name="check" size={12} /> Approve selected
+              </button>
+              <button
+                className="ghost"
+                type="button"
+                disabled={batchBusy || selectedJobCount === 0}
+                onClick={handleBatchCancelJobs}
+                title="Cancel selected jobs that have not started splitting"
+              >
+                <Icon name="close" size={12} /> Cancel selected
+              </button>
+              <span className="muted tiny batch-hint">
+                Or use each row's Review / Cancel action.
+              </span>
+            </div>
+          )}
+
           {jobs.length === 0 ? (
             <p style={{ color: theme.color.muted }}>No jobs in this queue.</p>
           ) : (
             <div className="table-scroll">
-              <table>
+              <table className="rows-stack">
                 <thead>
                   <tr>
+                    <th className="batch-check">
+                      <input
+                        type="checkbox"
+                        checked={allJobsSelected}
+                        onChange={toggleAllJobs}
+                        aria-label="Select all visible split jobs"
+                      />
+                    </th>
                     <th>ID</th>
                     <th>Filename</th>
                     <th>Expected Episodes</th>
@@ -134,12 +306,25 @@ export default function Queue() {
                 </thead>
                 <tbody>
                   {jobs.map((job) => (
-                    <tr key={job.id}>
-                      <td>{job.id}</td>
-                      <td>{job.original_filename}</td>
-                      <td>{job.expected_episodes ?? '-'}</td>
-                      <td>{job.detection_method || '-'}</td>
-                      <td>
+                    <tr
+                      key={job.id}
+                      className={selectedJobs.has(job.id) ? 'row-selected' : undefined}
+                    >
+                      <td className="batch-check">
+                        <input
+                          type="checkbox"
+                          checked={selectedJobs.has(job.id)}
+                          onChange={() => setSelectedJobs((current) => toggleId(current, job.id))}
+                          aria-label={`Select job ${job.id}`}
+                        />
+                      </td>
+                      <td className="cell-id nowrap">#{job.id}</td>
+                      <td className="cell-file" title={job.original_filename}>
+                        {job.original_filename}
+                      </td>
+                      <td className="cell-meta nowrap">{job.expected_episodes ?? '-'}</td>
+                      <td className="cell-meta nowrap">{job.detection_method || '-'}</td>
+                      <td className="cell-status">
                         <StatusBadge status={job.status} />
                         {job.publish_status && (
                           <p className="muted tiny" title={job.publish_status}>
@@ -187,15 +372,52 @@ export default function Queue() {
             </div>
           )}
 
+          {flagged.length > 0 && (
+            <div className="batch-bar">
+              <span className="batch-count">
+                {selectedFlaggedCount} selected
+              </span>
+              <button
+                className="ghost"
+                type="button"
+                disabled={batchBusy || selectedFlaggedCount === 0}
+                onClick={handleBatchQueueFlagged}
+                title="Queue a split review job for every selected file"
+              >
+                <Icon name="candidate" size={12} /> Queue selected
+              </button>
+              <button
+                className="ghost"
+                type="button"
+                disabled={batchBusy || selectedFlaggedCount === 0}
+                onClick={handleBatchKeepFlagged}
+                title="Mark the selected episodes reviewed without splitting"
+              >
+                <Icon name="check" size={12} /> Keep selected as-is
+              </button>
+              <span className="muted tiny batch-hint">
+                Or open a row's Review action for the single-file flow.
+              </span>
+            </div>
+          )}
+
           {flagged.length === 0 ? (
             <p className="muted" style={{ marginBottom: '24px' }}>
               Nothing flagged for review.
             </p>
           ) : (
             <div className="table-scroll">
-              <table>
+              <table className="rows-stack">
                 <thead>
                   <tr>
+                    <th className="batch-check">
+                      <input
+                        type="checkbox"
+                        checked={allFlaggedSelected}
+                        onChange={toggleAllFlagged}
+                        aria-label="Select all flagged episodes"
+                      />
+                    </th>
                     <th>Show</th>
                     <th>Episode</th>
                     <th>Title</th>
@@ -206,21 +428,34 @@ export default function Queue() {
                 </thead>
                 <tbody>
                   {flagged.map((episode) => (
-                    <tr key={episode.id}>
-                      <td className="cell-ellipsis" title={episode.show_title}>
+                    <tr
+                      key={episode.id}
+                      className={selectedFlagged.has(episode.id) ? 'row-selected' : undefined}
+                    >
+                      <td className="batch-check">
+                        <input
+                          type="checkbox"
+                          checked={selectedFlagged.has(episode.id)}
+                          onChange={() =>
+                            setSelectedFlagged((current) => toggleId(current, episode.id))
+                          }
+                          aria-label={`Select ${episode.show_title} ${episodeCode(episode)}`}
+                        />
+                      </td>
+                      <td className="cell-ellipsis cell-show" title={episode.show_title}>
                         {episode.show_title}
                       </td>
-                      <td className="nowrap">{episodeCode(episode)}</td>
-                      <td className="cell-ellipsis" title={episode.title ?? ''}>
+                      <td className="nowrap cell-code">{episodeCode(episode)}</td>
+                      <td className="cell-ellipsis cell-title" title={episode.title ?? ''}>
                         {episode.title || '—'}
                       </td>
-                      <td className="cell-ellipsis" title={episode.file_path ?? ''}>
+                      <td className="cell-ellipsis cell-file" title={episode.file_path ?? ''}>
                         {baseName(episode.file_path)}
                       </td>
-                      <td className="nowrap">
+                      <td className="nowrap cell-length">
                         {episode.duration_seconds ? formatTime(episode.duration_seconds) : '—'}
                       </td>
-                      <td className="nowrap">
+                      <td className="nowrap cell-actions">
                         <Link
                           className="row-link"
                           to={`/episodes/${episode.id}/review`}

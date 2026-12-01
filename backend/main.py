@@ -2,7 +2,7 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -87,7 +87,28 @@ async def lifespan(_: FastAPI):
         stop_watchers()
 
 
-app = FastAPI(title="Splitarr", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Splitarr", version="0.2.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def static_cache_headers(request: Request, call_next):
+    """Keep the SPA shell fresh without penalising hashed assets.
+
+    Without an explicit Cache-Control, iOS home-screen web clips are free to
+    keep serving a heuristically cached index.html, so a rebuilt bundle is not
+    picked up until the icon is deleted and re-added.
+    """
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/"):
+        return response
+    if path.startswith("/assets/"):
+        # Vite asset filenames contain a content hash, so they never change.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        # index.html and the SPA fallback: always revalidate (cheap 304).
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
 
 # CORS for development
 app.add_middleware(

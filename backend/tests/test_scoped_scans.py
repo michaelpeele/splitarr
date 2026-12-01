@@ -15,7 +15,7 @@ APP = conftest.APP
 @pytest.fixture(autouse=True)
 def no_tmdb_key(monkeypatch):
     monkeypatch.delenv("TMDB_KEY", raising=False)
-    monkeypatch.setattr(library_scan, "_lookup_tmdb", lambda title, year: (None, None))
+    monkeypatch.setattr(library_scan, "_lookup_tmdb", lambda title, year, season_numbers=None: (None, None))
 
 
 @pytest.fixture()
@@ -243,7 +243,9 @@ def test_scoped_scan_stop_keeps_completed_items(client, seeded, monkeypatch):
     # The seeded files are already mapped and unchanged, so the rescan skip
     # would leave _process_file uncalled and the stop would never land. This
     # test is about stop semantics, so force every file through processing.
-    monkeypatch.setattr(library_scan, "_is_unchanged_mapped", lambda *_: False)
+    monkeypatch.setattr(
+        library_scan, "_is_unchanged_mapped", lambda *args, **kwargs: False
+    )
 
     db = SessionLocal()
     try:

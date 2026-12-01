@@ -8,6 +8,9 @@ from schemas import (
     SplitJobOut,
     MediaFileOut,
     ApproveRequest,
+    BatchEpisodeRequest,
+    BatchJobRequest,
+    BatchOut,
     ManualSplitRequest,
     MergeOut,
     QueueReviewOut,
@@ -41,7 +44,8 @@ def list_queue(
     db: Session = Depends(get_db)
 ):
     query = db.query(SplitJob)
-    if status:
+    # "all" is the UI's unfiltered tab, not a stored status.
+    if status and status != "all":
         query = query.filter(SplitJob.status == status)
     # Jobs created by one merge can land in the same second; the id breaks the
     # tie so the newest job is the one the review page opens.
@@ -104,22 +108,10 @@ def _analyze_review_jobs(job_ids: list[int]) -> None:
         session.close()
 
 
-@router.post("/review", response_model=QueueReviewOut)
-def queue_review(
-    body: QueueReviewRequest,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-):
-    """Queue split review jobs for an episode, a season, or a whole show.
-
-    Library scans flag runtime doubles but never create jobs (only a watched
-    folder scan does), so a flagged episode could not be reviewed at all. This
-    creates the job the review page looks for. Files that are missing, not
-    dual-episode named, already split, already reviewed, or already owned by a
-    live job are counted as skipped rather than queued twice.
-    """
-    episodes = _scope_episodes(db, body.scope, body.id)
-
+def _queue_review_episodes(
+    db: Session, episodes: list[Episode]
+) -> tuple[list[SplitJob], int]:
+    """Create review jobs for the eligible files across these episodes."""
     queued: list[SplitJob] = []
     skipped = 0
     seen_files: set[int] = set()
@@ -167,12 +159,107 @@ def queue_review(
             db.add(job)
             db.flush()
             queued.append(job)
+    return queued, skipped
+
+
+@router.post("/review", response_model=QueueReviewOut)
+def queue_review(
+    body: QueueReviewRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Queue split review jobs for an episode, a season, or a whole show.
+
+    Library scans flag runtime doubles but never create jobs (only a watched
+    folder scan does), so a flagged episode could not be reviewed at all. This
+    creates the job the review page looks for. Files that are missing, not
+    dual-episode named, already split, already reviewed, or already owned by a
+    live job are counted as skipped rather than queued twice.
+    """
+    episodes = _scope_episodes(db, body.scope, body.id)
+    queued, skipped = _queue_review_episodes(db, episodes)
 
     db.commit()
     job_ids = [job.id for job in queued]
     if job_ids:
         background_tasks.add_task(_analyze_review_jobs, job_ids)
     return QueueReviewOut(queued=len(job_ids), skipped=skipped, job_ids=job_ids)
+
+
+@router.post("/review-batch", response_model=QueueReviewOut)
+def queue_review_batch(
+    body: BatchEpisodeRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Queue review jobs for episodes picked together in the flagged tab."""
+    ids = list(dict.fromkeys(body.episode_ids))
+    episodes = db.query(Episode).filter(Episode.id.in_(ids)).all()
+    queued, skipped = _queue_review_episodes(db, episodes)
+
+    db.commit()
+    job_ids = [job.id for job in queued]
+    if job_ids:
+        background_tasks.add_task(_analyze_review_jobs, job_ids)
+    return QueueReviewOut(queued=len(job_ids), skipped=skipped, job_ids=job_ids)
+
+
+@router.post("/batch/approve", response_model=BatchOut)
+def batch_approve_jobs(
+    body: BatchJobRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    """Approve several awaiting-review jobs at their detected split points."""
+    ids = list(dict.fromkeys(body.job_ids))
+    approved: list[SplitJob] = []
+    skipped = 0
+    for job_id in ids:
+        job = db.get(SplitJob, job_id)
+        if job is None or job.status != "awaiting_review":
+            skipped += 1
+            continue
+        try:
+            prepare_job_approval(db, job, None)
+        except HTTPException:
+            # No split point, out-of-range point, or a competing claim.
+            skipped += 1
+            continue
+        approved.append(job)
+    db.commit()
+
+    for job in approved:
+        try:
+            profiles.record_split_selection(db, job, job.selected_point, "approve")
+        except Exception:
+            logger.exception("Failed to record split history for job %s", job.id)
+        schedule_job_split(background_tasks, job.id)
+    return BatchOut(
+        updated=len(approved),
+        skipped=skipped,
+        job_ids=[job.id for job in approved],
+    )
+
+
+@router.post("/batch/cancel", response_model=BatchOut)
+def batch_cancel_jobs(
+    body: BatchJobRequest, db: Session = Depends(get_db)
+):
+    """Cancel several jobs that have not been processed yet."""
+    ids = list(dict.fromkeys(body.job_ids))
+    updated = 0
+    for job_id in ids:
+        job = db.get(SplitJob, job_id)
+        if job is None or job.status not in (
+            "pending",
+            "analyzing",
+            "awaiting_review",
+        ):
+            continue
+        job.status = "cancelled"
+        updated += 1
+    db.commit()
+    return BatchOut(updated=updated, skipped=len(ids) - updated)
 
 
 @router.get("/{job_id}", response_model=SplitJobOut)

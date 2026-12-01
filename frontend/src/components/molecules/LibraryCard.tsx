@@ -52,28 +52,49 @@ export default function LibraryCard({
         show.pendingHide ? ' is-pending-hide' : ''
       }`}
     >
-      <button type="button" className="poster-art" onClick={openShow} aria-label={`Open ${show.title}`}>
-        {poster && !posterFailed && (
-          <img
-            key={show.posterPath ?? 'no-poster'}
-            className="poster-image"
-            src={poster}
-            alt=""
-            loading="lazy"
-            onError={() => setPosterFailed(true)}
-          />
-        )}
+      <div className="poster-art">
+        <button
+          type="button"
+          className="poster-art-open"
+          onClick={openShow}
+          aria-label={`Open ${show.title}`}
+        >
+          {poster && !posterFailed && (
+            <img
+              key={show.posterPath ?? 'no-poster'}
+              className="poster-image"
+              src={poster}
+              alt=""
+              loading="lazy"
+              onError={() => setPosterFailed(true)}
+            />
+          )}
+          {(!poster || posterFailed) && (
+            <span className="poster-fallback">{show.posterLabel}</span>
+          )}
+        </button>
+        {/* Fuzzy matching can miss a show entirely; open the manual picker. */}
         {(!poster || posterFailed) && (
-          <span className="poster-fallback">{show.posterLabel}</span>
+          <button
+            type="button"
+            className="poster-search"
+            onClick={() => navigate(`/shows/${show.id}?match=1`)}
+            aria-label={`Find metadata for ${show.title}`}
+            title="Find metadata"
+          >
+            <Icon name="search" size={14} />
+          </button>
         )}
         {show.pendingHide && <span className="pending-hide-badge">Hide pending</span>}
-      </button>
+      </div>
       <div className="poster-meta">
         <button type="button" className="poster-title" onClick={openShow}>
           {show.title}
         </button>
-        <div className="tiny muted">
-          {show.year || '—'} · {show.seasons} seasons
+        <div className="tiny muted poster-facts">
+          {show.year || '—'}
+          {show.seasons > 0 &&
+            ` · ${show.seasons} ${show.seasons === 1 ? 'season' : 'seasons'}`}
           {show.approved && <span className="approved-mark" title="Approved"> · approved</span>}
         </div>
       </div>

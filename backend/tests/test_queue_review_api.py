@@ -147,6 +147,22 @@ def test_show_scope_does_not_duplicate_live_jobs(client, show_fixture):
     assert body["skipped"] == 3
 
 
+def test_status_all_returns_every_job(client, show_fixture):
+    target = show_fixture["files"][1]
+    created = client.post(
+        "/api/v1/queue/review",
+        json={"scope": "episode", "id": target["episode_id"]},
+    )
+    assert created.status_code == 200, created.text
+    job_id = created.json()["job_ids"][0]
+
+    rows = client.get("/api/v1/queue?status=all").json()
+    assert any(row["id"] == job_id for row in rows)
+
+    pending = client.get("/api/v1/queue?status=pending").json()
+    assert all(row["id"] != job_id for row in pending)
+
+
 def test_unknown_target_is_404(client):
     response = client.post(
         "/api/v1/queue/review",

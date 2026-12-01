@@ -80,12 +80,21 @@ class Series(Base):
     __tablename__ = "series"
     id = Column(Integer, primary_key=True)
     tmdb_id = Column(Integer, nullable=True)
+    # Keyless fallback provider (see services/tvmaze.py). metadata_source says
+    # which provider supplied the fields below; poster_url holds an absolute
+    # image URL because only TMDB can be addressed through an image base.
+    tvmaze_id = Column(Integer, nullable=True)
+    metadata_source = Column(String, nullable=True)
+    poster_url = Column(String, nullable=True)
     title = Column(String)
     overview = Column(Text, nullable=True)
     poster_path = Column(String, nullable=True)
     backdrop_path = Column(String, nullable=True)
     first_air_date = Column(String, nullable=True)
     vote_average = Column(Float, nullable=True)
+    # Last lookup attempt, successful or not. A failed search is retried after
+    # a day instead of on every scan re-reading all of the show's episodes.
+    metadata_checked_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
     # Show-level curation state. Hide is two-phase: pending_hide is applied to
@@ -279,6 +288,29 @@ class WorkerNode(Base):
     max_concurrent_jobs = Column(Integer, default=1)
 
 
+class ScanFingerprint(Base):
+    """Identity of one library folder's video files.
+
+    The name, size and mtime of every file in a folder are hashed together.
+    A later scan compares that one hash: equal means no file was added,
+    removed or changed, so the whole season can be skipped without touching a
+    row per file. Any change to the folder changes the hash and the folder is
+    crawled normally.
+    """
+
+    __tablename__ = "scan_fingerprints"
+    folder_key = Column(String, primary_key=True)  # "<root_id>:<relative folder>"
+    fingerprint = Column(String, nullable=False)
+    file_count = Column(Integer, default=0)
+    # How many files in the folder had a mapping when it was stored. A later
+    # count mismatch means rows were cleaned up, so the folder is crawled again.
+    mapped_count = Column(Integer, default=0)
+    # Directory mtime at store time: equal mtime means no entry was added,
+    # removed or renamed, so the folder can be skipped without listing it.
+    dir_mtime = Column(Float, nullable=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
 class ScanTask(Base):
     __tablename__ = "scan_tasks"
     id = Column(Integer, primary_key=True)
@@ -295,8 +327,13 @@ class ScanTask(Base):
     # Files discovered but skipped because the filename has no title/SxxEyy
     # marker. Surfaced so a silent skip is visible in the UI.
     skipped_files = Column(Integer, default=0)
+    # Files proven unchanged by a folder fingerprint (or a per-file stat).
+    # Surfaced so a rescan visibly skips instead of silently walking.
+    unchanged_files = Column(Integer, default=0)
     # Probe-only tasks skip the metadata pass and read file runtimes instead.
     probe_only = Column(Boolean, default=False, nullable=False)
+    # Explicit full crawl: ignore folder fingerprints (in-place edit recovery).
+    full_scan = Column(Boolean, default=False, nullable=False)
     current_file = Column(String, nullable=True)
     error_message = Column(Text, nullable=True)
     worker_id = Column(String, nullable=True)  # process-local live worker token
