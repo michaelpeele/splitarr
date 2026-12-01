@@ -32,7 +32,7 @@ def _resume_job_analyses(job_ids: list[int]) -> None:
     try:
         for job_id in job_ids:
             job = db.get(SplitJob, job_id)
-            if job is None or job.status not in ("pending", "analyzing"):
+            if job is None or job.status != "analyzing":
                 continue
             try:
                 run_analysis(job, db)
@@ -45,16 +45,17 @@ def _resume_job_analyses(job_ids: list[int]) -> None:
 def resume_interrupted_analyses() -> int:
     """Restart analyses whose worker died with the previous process.
 
-    Analysis runs in an in-process background task, so a restart leaves the
-    job row in pending/analyzing forever. Pick those up once at startup;
-    split jobs already in ``processing`` are not retried here.
+    Only ``analyzing`` rows are resumed: those had actually started probing
+    when the process went away. ``pending`` means the job has not been analysed
+    yet, and re-running it at every startup turned a deploy into an unrequested
+    drain of the whole queue, so it waits for a user action instead.
     """
     db = SessionLocal()
     try:
         job_ids = [
             job_id
             for (job_id,) in db.query(SplitJob.id)
-            .filter(SplitJob.status.in_(["pending", "analyzing"]))
+            .filter(SplitJob.status == "analyzing")
             .order_by(SplitJob.id)
             .all()
         ]
@@ -69,6 +70,33 @@ def resume_interrupted_analyses() -> int:
             daemon=True,
         ).start()
     return len(job_ids)
+
+
+def recover_stranded_splits() -> int:
+    """Return splits abandoned by a dead worker to the review queue.
+
+    A split runs as an in-process thread, so recreating the container kills it
+    while the row still says ``processing``. Nothing resumes that state and the
+    queue treats it as live, so the episode could never be split again. The
+    half-written outputs are ignored: the source file is still in place.
+    """
+    db = SessionLocal()
+    try:
+        jobs = (
+            db.query(SplitJob)
+            .filter(SplitJob.status == "processing")
+            .order_by(SplitJob.id)
+            .all()
+        )
+        for job in jobs:
+            job.status = "awaiting_review"
+            job.error_message = None
+            job.updated_at = datetime.now()
+        if jobs:
+            db.commit()
+        return len(jobs)
+    finally:
+        db.close()
 
 
 def is_video_file(path: str) -> bool:

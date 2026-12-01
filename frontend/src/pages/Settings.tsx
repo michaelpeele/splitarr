@@ -28,6 +28,7 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [probeOnScan, setProbeOnScan] = useState(false);
+  const [autoSplit, setAutoSplit] = useState(false);
   const [seasonThreshold, setSeasonThreshold] = useState(3);
   const [showThreshold, setShowThreshold] = useState(5);
   const [settingsReady, setSettingsReady] = useState(false);
@@ -56,6 +57,7 @@ export default function Settings() {
             : raw;
         };
         setProbeOnScan(Boolean(read('probe_on_scan')));
+        setAutoSplit(Boolean(read('auto_split')));
         const season = Number(read('season_auto_threshold'));
         const show = Number(read('show_auto_threshold'));
         if (Number.isFinite(season) && season > 0) setSeasonThreshold(season);
@@ -247,6 +249,21 @@ export default function Settings() {
     } catch {
       setProbeOnScan(!next);
       setNotice('Could not save the probing setting.');
+    }
+  };
+
+  const toggleAutoSplit = async (next: boolean) => {
+    setAutoSplit(next);
+    try {
+      await api.updateSetting('auto_split', { value: next });
+      setNotice(
+        next
+          ? 'Auto-split enabled: eligible analyses split without review.'
+          : 'Auto-split disabled: new analyses wait for review.',
+      );
+    } catch {
+      setAutoSplit(!next);
+      setNotice('Could not save the auto-split setting.');
     }
   };
 
@@ -631,9 +648,20 @@ export default function Settings() {
           <h3>Auto-split learning</h3>
         </div>
         <p className="muted tiny">
-          Once accepted split points reach these counts, new dual-episode analyses split without
-          review. A show profile can override the rule with Always split or Never auto-split.
+          Accepted split points are advisory: they never switch splitting on by themselves, so a
+          manual queue stays manual. Auto-split runs only for shows set to Always split (or when the
+          global auto-split setting is enabled); these counts are the target used by the progress hint
+          on each show page.
         </p>
+        <label className="toggle-row">
+          <input
+            type="checkbox"
+            checked={autoSplit}
+            disabled={!settingsReady}
+            onChange={(event) => void toggleAutoSplit(event.target.checked)}
+          />
+          <span>Split dual episodes automatically for new analyses</span>
+        </label>
         <div className="admin-form">
           <label className="muted tiny" htmlFor="season-threshold">Per season</label>
           <input

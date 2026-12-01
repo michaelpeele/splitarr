@@ -226,7 +226,10 @@ def test_two_accepted_selections_stay_in_review(tmp_path, scanner_stubs):
     assert scanner_stubs == []
 
 
-def test_three_accepted_selections_start_split(tmp_path, scanner_stubs):
+def test_three_accepted_selections_stay_in_review_without_global_switch(
+    tmp_path, scanner_stubs
+):
+    """Season history is advisory and never turns splitting on by itself."""
     from database import SessionLocal
 
     with SessionLocal() as db:
@@ -237,14 +240,13 @@ def test_three_accepted_selections_start_split(tmp_path, scanner_stubs):
         scanner.run_analysis(job, db)
         db.refresh(job)
 
-        assert job.status == "processing"
-        assert job.selected_point == 1200.0
+        assert job.status == "awaiting_review"
+        assert job.selected_point is None
 
-    assert len(scanner_stubs) == 1
-    assert scanner_stubs[0].daemon is True
+    assert scanner_stubs == []
 
 
-def test_configured_threshold_two_starts_split(tmp_path, scanner_stubs):
+def test_configured_threshold_never_turns_on_manual_mode(tmp_path, scanner_stubs):
     from database import SessionLocal
 
     set_setting("season_auto_threshold", 2)
@@ -257,10 +259,10 @@ def test_configured_threshold_two_starts_split(tmp_path, scanner_stubs):
         scanner.run_analysis(job, db)
         db.refresh(job)
 
-        assert job.status == "processing"
-        assert job.selected_point == 1200.0
+        assert job.status == "awaiting_review"
+        assert job.selected_point is None
 
-    assert len(scanner_stubs) == 1
+    assert scanner_stubs == []
 
 
 def test_history_does_not_cross_seasons(tmp_path, scanner_stubs):

@@ -210,7 +210,10 @@ def add_history(
     return profile
 
 
-def test_five_accepted_selections_across_seasons_start_split(tmp_path, scanner_stubs):
+def test_five_accepted_selections_stay_in_review_without_global_switch(
+    tmp_path, scanner_stubs
+):
+    """Accepted history is advisory and never turns splitting on by itself."""
     from database import SessionLocal
 
     set_setting("season_auto_threshold", 99)
@@ -228,11 +231,10 @@ def test_five_accepted_selections_across_seasons_start_split(tmp_path, scanner_s
         scanner.run_analysis(job, db)
         db.refresh(job)
 
-        assert job.status == "processing"
-        assert job.selected_point == 1200.0
+        assert job.status == "awaiting_review"
+        assert job.selected_point is None
 
-    assert len(scanner_stubs) == 1
-    assert scanner_stubs[0].daemon is True
+    assert scanner_stubs == []
 
 
 def test_four_accepted_selections_stay_in_review(tmp_path, scanner_stubs):
@@ -277,7 +279,8 @@ def test_single_season_below_show_threshold_stays_in_review(tmp_path, scanner_st
     assert scanner_stubs == []
 
 
-def test_configured_show_threshold_four_starts_split(tmp_path, scanner_stubs):
+def test_show_threshold_never_turns_on_manual_mode(tmp_path, scanner_stubs):
+    """Lowering a threshold cannot override the manual setting on its own."""
     from database import SessionLocal
 
     set_setting("season_auto_threshold", 99)
@@ -294,10 +297,10 @@ def test_configured_show_threshold_four_starts_split(tmp_path, scanner_stubs):
         scanner.run_analysis(job, db)
         db.refresh(job)
 
-        assert job.status == "processing"
-        assert job.selected_point == 1200.0
+        assert job.status == "awaiting_review"
+        assert job.selected_point is None
 
-    assert len(scanner_stubs) == 1
+    assert scanner_stubs == []
 
 
 @pytest.mark.parametrize("invalid_threshold", ["not-a-number", 0])
@@ -373,6 +376,24 @@ def test_global_fallback_still_applies(tmp_path, scanner_stubs):
 
     set_setting("season_auto_threshold", 99)
     set_setting("show_auto_threshold", 99)
+    set_setting("auto_split", True)
+
+    with SessionLocal() as db:
+        show = make_series(db, tmp_path, season_number=1)
+        job = add_job(db, show)
+
+        scanner.run_analysis(job, db)
+        db.refresh(job)
+
+        assert job.status == "processing"
+        assert job.selected_point == 1200.0
+
+    assert len(scanner_stubs) == 1
+
+
+def test_global_switch_starts_split_without_history(tmp_path, scanner_stubs):
+    from database import SessionLocal
+
     set_setting("auto_split", True)
 
     with SessionLocal() as db:

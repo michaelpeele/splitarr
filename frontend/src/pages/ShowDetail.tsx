@@ -681,7 +681,7 @@ export default function ShowDetail() {
         </span>
         <span
           className="auto-split-progress muted tiny"
-          title="Auto mode turns on for new analyses once these accepted split points reach the thresholds."
+          title="Accepted split points are advisory. Splitting starts automatically only when the mode is Always split (or the global auto-split setting is on)."
         >
           Season {season}: {seasonAccepted}/{autoThresholds.season} accepted · Show:{' '}
           {showAccepted}/{autoThresholds.show}
@@ -694,7 +694,7 @@ export default function ShowDetail() {
             disabled={autoBusy || !profile}
             aria-label="Auto-split mode"
           >
-            <option value={0}>Review first</option>
+            <option value={0}>Follow global setting</option>
             <option value={1}>Always split</option>
             <option value={-1}>Never auto-split</option>
           </select>

@@ -24,7 +24,7 @@ from routers import (
 )
 from services import archive
 from services.library_scan import reclaim_stale_library_scans
-from services.scanner import resume_interrupted_analyses
+from services.scanner import recover_stranded_splits, resume_interrupted_analyses
 from services.seed import seed_from_file
 from services.watcher import start_watchers, stop_watchers, refresh_watchers
 
@@ -74,6 +74,9 @@ def _start_archive_sweep() -> threading.Event:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    recovered = recover_stranded_splits()
+    if recovered:
+        logger.info("Returned %s stranded split job(s) to review", recovered)
     resumed = resume_interrupted_analyses()
     if resumed:
         logger.info("Resuming %s interrupted split analysis job(s)", resumed)
@@ -87,7 +90,7 @@ async def lifespan(_: FastAPI):
         stop_watchers()
 
 
-app = FastAPI(title="Splitarr", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Splitarr", version="0.3.0", lifespan=lifespan)
 
 
 @app.middleware("http")
